@@ -244,7 +244,7 @@ $btnClose.Add_Click({ $form.Close() })
 $form.Controls.Add($btnClose)
 
 $btnDiscord = New-Object System.Windows.Forms.Button
-$btnDiscord.Text = "Join PIERCER Discord"
+$btnDiscord.Text = "Join Framezero Discord"
 $btnDiscord.Location = New-Object System.Drawing.Point(140, 538)
 $btnDiscord.Size = New-Object System.Drawing.Size(200, 34)
 $btnDiscord.BackColor = [System.Drawing.Color]::FromArgb(60, 69, 165)
