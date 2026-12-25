@@ -68,7 +68,7 @@ function Get-Val($k, $def = "") { if ($cfg.ContainsKey($k)) { return $cfg[$k] } 
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "piercer_richpresence_gtavi — Config Editor"
-$form.Size = New-Object System.Drawing.Size(640, 560)
+$form.Size = New-Object System.Drawing.Size(640, 625)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 28)
 $form.ForeColor = [System.Drawing.Color]::White
@@ -94,37 +94,55 @@ function Add-Field($y, $labelText, $value) {
 }
 
 $tbClient = Add-Field 20 "Client ID (optional)" (Get-Val "discord.client_id")
-$tbDetails = Add-Field 54 "Details line" (Get-Val "text.details" "{character} · {zone}")
-$tbState = Add-Field 88 "State line" (Get-Val "text.state" "{profile} · {wanted}")
-$tbHover = Add-Field 122 "Logo hover text" (Get-Val "images.logo_text" "discord.gg/framezerodevelopment")
-$tbBtn1L = Add-Field 156 "Button 1 label" (Get-Val "buttons.label_1" "Discord")
-$tbBtn1U = Add-Field 190 "Button 1 URL" (Get-Val "buttons.url_1" "https://discord.gg/framezerodevelopment")
-$tbBtn2L = Add-Field 224 "Button 2 label" (Get-Val "buttons.label_2" "Site")
-$tbBtn2U = Add-Field 258 "Button 2 URL" (Get-Val "buttons.url_2" "https://framezero.store")
+$lblLang = New-Object System.Windows.Forms.Label
+$lblLang.Text = "Language"
+$lblLang.Location = New-Object System.Drawing.Point(20, 57)
+$lblLang.Size = New-Object System.Drawing.Size(145, 22)
+$lblLang.ForeColor = [System.Drawing.Color]::FromArgb(200, 200, 210)
+$form.Controls.Add($lblLang)
+$cbLang = New-Object System.Windows.Forms.ComboBox
+$cbLang.DropDownStyle = "DropDownList"
+$cbLang.Location = New-Object System.Drawing.Point(170, 54)
+$cbLang.Size = New-Object System.Drawing.Size(160, 24)
+$cbLang.BackColor = [System.Drawing.Color]::FromArgb(36, 36, 44)
+$cbLang.ForeColor = [System.Drawing.Color]::White
+[void]$cbLang.Items.AddRange(@("auto", "en", "pt-BR", "es", "fr", "de", "it", "pl", "ru"))
+$curLang = Get-Val "general.language" "auto"
+if ($cbLang.Items.Contains($curLang)) { $cbLang.SelectedItem = $curLang } else { $cbLang.SelectedIndex = 0 }
+$form.Controls.Add($cbLang)
+
+$tbDetails = Add-Field 88 "Details line" (Get-Val "text.details" "{character} · {zone}")
+$tbState = Add-Field 122 "State line" (Get-Val "text.state" "{profile} · {wanted}")
+$tbHover = Add-Field 156 "Logo hover text" (Get-Val "images.logo_text" "Grand Theft Auto VI")
+$tbLogoUrl = Add-Field 190 "Click URL (logo/text)" (Get-Val "images.logo_url" "https://discord.gg/framezerodevelopment")
+$tbBtn1L = Add-Field 224 "Button 1 label" (Get-Val "buttons.label_1" "Discord")
+$tbBtn1U = Add-Field 258 "Button 1 URL" (Get-Val "buttons.url_1" "https://discord.gg/framezerodevelopment")
+$tbBtn2L = Add-Field 292 "Button 2 label" (Get-Val "buttons.label_2" "Site")
+$tbBtn2U = Add-Field 326 "Button 2 URL" (Get-Val "buttons.url_2" "https://framezero.store")
 
 $chkZone = New-Object System.Windows.Forms.CheckBox
-$chkZone.Text = "Zone"; $chkZone.Location = New-Object System.Drawing.Point(20, 298); $chkZone.Size = New-Object System.Drawing.Size(75, 24)
+$chkZone.Text = "Zone"; $chkZone.Location = New-Object System.Drawing.Point(20, 366); $chkZone.Size = New-Object System.Drawing.Size(75, 24)
 $chkZone.Checked = (Get-Val "show.zone" "1") -eq "1"; $form.Controls.Add($chkZone)
 
 $chkWanted = New-Object System.Windows.Forms.CheckBox
-$chkWanted.Text = "Wanted"; $chkWanted.Location = New-Object System.Drawing.Point(105, 298); $chkWanted.Size = New-Object System.Drawing.Size(85, 24)
+$chkWanted.Text = "Wanted"; $chkWanted.Location = New-Object System.Drawing.Point(105, 366); $chkWanted.Size = New-Object System.Drawing.Size(85, 24)
 $chkWanted.Checked = (Get-Val "show.wanted" "1") -eq "1"; $form.Controls.Add($chkWanted)
 
 $chkProfile = New-Object System.Windows.Forms.CheckBox
-$chkProfile.Text = "Profile"; $chkProfile.Location = New-Object System.Drawing.Point(200, 298); $chkProfile.Size = New-Object System.Drawing.Size(80, 24)
+$chkProfile.Text = "Profile"; $chkProfile.Location = New-Object System.Drawing.Point(200, 366); $chkProfile.Size = New-Object System.Drawing.Size(80, 24)
 $chkProfile.Checked = (Get-Val "show.profile" "1") -eq "1"; $form.Controls.Add($chkProfile)
 
 $chkTime = New-Object System.Windows.Forms.CheckBox
-$chkTime.Text = "Clock {time}"; $chkTime.Location = New-Object System.Drawing.Point(290, 298); $chkTime.Size = New-Object System.Drawing.Size(110, 24)
+$chkTime.Text = "Clock {time}"; $chkTime.Location = New-Object System.Drawing.Point(290, 366); $chkTime.Size = New-Object System.Drawing.Size(110, 24)
 $chkTime.Checked = (Get-Val "show.time" "1") -eq "1"; $form.Controls.Add($chkTime)
 
 $chkElapsed = New-Object System.Windows.Forms.CheckBox
-$chkElapsed.Text = "Elapsed timer"; $chkElapsed.Location = New-Object System.Drawing.Point(410, 298); $chkElapsed.Size = New-Object System.Drawing.Size(120, 24)
+$chkElapsed.Text = "Elapsed timer"; $chkElapsed.Location = New-Object System.Drawing.Point(410, 366); $chkElapsed.Size = New-Object System.Drawing.Size(120, 24)
 $chkElapsed.Checked = (Get-Val "show.elapsed" "1") -eq "1"; $form.Controls.Add($chkElapsed)
 
 # Live Discord Card Preview
 $previewBox = New-Object System.Windows.Forms.Panel
-$previewBox.Location = New-Object System.Drawing.Point(20, 336)
+$previewBox.Location = New-Object System.Drawing.Point(20, 404)
 $previewBox.Size = New-Object System.Drawing.Size(580, 118)
 $previewBox.BackColor = [System.Drawing.Color]::FromArgb(18, 19, 24)
 $previewBox.BorderStyle = "FixedSingle"
@@ -183,17 +201,23 @@ Update-Preview
 
 $btnSave = New-Object System.Windows.Forms.Button
 $btnSave.Text = "Save .ini (hot-reloads in 3s)"
-$btnSave.Location = New-Object System.Drawing.Point(360, 470)
+$btnSave.Location = New-Object System.Drawing.Point(360, 538)
 $btnSave.Size = New-Object System.Drawing.Size(240, 34)
 $btnSave.BackColor = [System.Drawing.Color]::FromArgb(88, 101, 242)
 $btnSave.ForeColor = [System.Drawing.Color]::White
 $btnSave.FlatStyle = "Flat"
 $btnSave.Add_Click({
+    $clickUrl = $tbLogoUrl.Text.Trim()
     $u = @{
+        "general.language" = [string]$cbLang.SelectedItem
         "discord.client_id" = $tbClient.Text.Trim()
         "text.details" = $tbDetails.Text
         "text.state" = $tbState.Text
+        "text.details_url" = $clickUrl
+        "text.state_url" = $clickUrl
         "images.logo_text" = $tbHover.Text.Trim()
+        "images.logo_url" = $clickUrl
+        "images.small_url" = $clickUrl
         "buttons.label_1" = $tbBtn1L.Text.Trim()
         "buttons.url_1" = $tbBtn1U.Text.Trim()
         "buttons.label_2" = $tbBtn2L.Text.Trim()
@@ -211,7 +235,7 @@ $form.Controls.Add($btnSave)
 
 $btnClose = New-Object System.Windows.Forms.Button
 $btnClose.Text = "Close"
-$btnClose.Location = New-Object System.Drawing.Point(20, 470)
+$btnClose.Location = New-Object System.Drawing.Point(20, 538)
 $btnClose.Size = New-Object System.Drawing.Size(110, 34)
 $btnClose.BackColor = [System.Drawing.Color]::FromArgb(50, 50, 60)
 $btnClose.ForeColor = [System.Drawing.Color]::White
