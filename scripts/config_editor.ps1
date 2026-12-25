@@ -243,4 +243,14 @@ $btnClose.FlatStyle = "Flat"
 $btnClose.Add_Click({ $form.Close() })
 $form.Controls.Add($btnClose)
 
+$btnDiscord = New-Object System.Windows.Forms.Button
+$btnDiscord.Text = "Join Framezero Discord"
+$btnDiscord.Location = New-Object System.Drawing.Point(140, 538)
+$btnDiscord.Size = New-Object System.Drawing.Size(200, 34)
+$btnDiscord.BackColor = [System.Drawing.Color]::FromArgb(60, 69, 165)
+$btnDiscord.ForeColor = [System.Drawing.Color]::White
+$btnDiscord.FlatStyle = "Flat"
+$btnDiscord.Add_Click({ Start-Process "https://discord.gg/framezerodevelopment" })
+$form.Controls.Add($btnDiscord)
+
 [void]$form.ShowDialog()
