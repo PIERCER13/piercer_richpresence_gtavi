@@ -68,6 +68,9 @@ if /i not "!TST!"=="N" (
 )
 echo.
 echo [OK] Done. Open Discord and launch GTA VI.
+echo      Support ^& updates: https://discord.gg/framezerodevelopment
+set /p "JOIN=Open Framezero Discord in your browser? (Y/N, Enter = N): "
+if /i "!JOIN!"=="Y" start "" "https://discord.gg/framezerodevelopment"
 pause
 exit /b 0
 
