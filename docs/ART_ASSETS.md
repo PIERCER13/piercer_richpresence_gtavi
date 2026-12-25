@@ -23,7 +23,7 @@ If you want **instant loading** and zero dependency on external hosts, upload yo
 ```ini
 [images]
 logo = gtavi_logo
-logo_text = discord.gg/framezerodevelopment
+logo_text = Grand Theft Auto VI
 profile_0 = profile_professional
 profile_1 = profile_hardened
 profile_2 = profile_violent
