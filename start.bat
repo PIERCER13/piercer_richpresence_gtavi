@@ -19,6 +19,7 @@ echo   [7] Test Discord card (20s)
 echo   [8] Check for updates (GitHub)
 echo   [9] Uninstall from runners
 echo   [B] Rebuild all
+echo   [D] Join Framezero Discord ^(support ^& updates^)
 echo   [0] Exit
 echo.
 set /p "OP=Pick an option: "
@@ -80,6 +81,10 @@ if "%OP%"=="9" (
 if /i "%OP%"=="B" (
     call "scripts\build.bat"
     pause
+    goto menu
+)
+if /i "%OP%"=="D" (
+    start "" "https://discord.gg/framezerodevelopment"
     goto menu
 )
 if "%OP%"=="0" exit /b 0
