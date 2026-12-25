@@ -21,7 +21,7 @@ int main() {
     check(!cfg.showZone, "show.zone = 0 disables zone");
 
     auto def = prp::configFrom(prp::parseIni(prp::defaultIniContent("1234567890123456789")));
-    check(def.logoText == "discord.gg/framezerodevelopment", "default logo_text matches brand");
+    check(def.logoText == "Grand Theft Auto VI", "default logo_text is clean game title");
     check(def.wantedNone == "Not wanted", "default wanted_none");
     check(def.tiers[0] == "Professional", "default tier_0");
     check(def.tiers[5] == "Irredeemable", "default tier_5");
@@ -49,7 +49,7 @@ int main() {
     check(json.find("Lucia · ") != std::string::npos, "character and separator included");
     check(json.find("Violent · Wanted ★★★☆☆") != std::string::npos, "profile and wanted stars included");
     check(json.find("violent.png") != std::string::npos, "profile icon included");
-    check(json.find("discord.gg/framezerodevelopment") != std::string::npos, "hover text included");
+    check(json.find("\"large_text\":\"Grand Theft Auto VI\"") != std::string::npos, "hover text included");
 
     def.showZone = false;
     def.showWanted = false;
@@ -91,6 +91,35 @@ int main() {
     def.clearOnLoading = true;
     g.loading = true;
     check(prp::activityJson(g, def, 1700000000) == "null", "clear_on_loading returns null");
+
+    // Clickable URLs (large_url, small_url, details_url, state_url)
+    auto clickable = prp::configFrom(prp::parseIni("[general]\nlanguage = en\n"));
+    g.loading = false;
+    g.wanted = 2;
+    g.profile = 1;
+    json = prp::activityJson(g, clickable, 1700000000);
+    check(json.find("\"large_url\":\"https://discord.gg/framezerodevelopment\"") != std::string::npos,
+          "large_url included");
+    check(json.find("\"small_url\":\"https://discord.gg/framezerodevelopment\"") != std::string::npos,
+          "small_url included");
+    check(json.find("\"details_url\":\"https://discord.gg/framezerodevelopment\"") != std::string::npos,
+          "details_url included");
+    check(json.find("\"state_url\":\"https://discord.gg/framezerodevelopment\"") != std::string::npos,
+          "state_url included");
+
+    // Multi-language defaults + explicit override
+    auto pt = prp::configFrom(prp::parseIni("[general]\nlanguage = pt-BR\n"));
+    check(pt.wantedNone == "Sem estrelas" && pt.tiers[0] == "Profissional", "pt-BR language defaults");
+    auto es = prp::configFrom(prp::parseIni("[general]\nlanguage = es\n"));
+    check(es.wantedNone == "Sin estrellas" && es.tiers[0] == "Profesional", "es language defaults");
+    auto fr = prp::configFrom(prp::parseIni("[general]\nlanguage = fr\n"));
+    check(fr.wantedNone == "Non recherché" && fr.tiers[0] == "Professionnel", "fr language defaults");
+    auto de = prp::configFrom(prp::parseIni("[general]\nlanguage = de\n"));
+    check(de.wantedNone == "Nicht gesucht" && de.tiers[0] == "Profi", "de language defaults");
+    auto ru = prp::configFrom(prp::parseIni("[general]\nlanguage = ru\n"));
+    check(ru.tiers[0] == "Профессионал", "ru language defaults");
+    auto ov = prp::configFrom(prp::parseIni("[general]\nlanguage = es\n[text]\nwanted_none = Custom\n"));
+    check(ov.wantedNone == "Custom" && ov.tiers[0] == "Profesional", "explicit override beats language default");
 
     printf("all tests passed\n");
     return 0;
