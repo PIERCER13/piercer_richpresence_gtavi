@@ -26,6 +26,8 @@ struct Snapshot {
     bool melee = false;
     uint32_t character = 0;
     int wanted = 0;
+    int hour = -1;
+    int minute = -1;
     float speedKmh = 0;
     float x = 0, y = 0;
     float heat = 0;
@@ -113,6 +115,7 @@ struct Config {
     bool showWanted = true;
     bool showProfile = true;
     bool showElapsed = true;
+    bool showTime = true;
     bool clearOnLoading = false;
     bool notifyOnConnect = true;
     int simIntervalMinSec = 15;
@@ -220,6 +223,7 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
     flag("show.wanted", c.showWanted);
     flag("show.profile", c.showProfile);
     flag("show.elapsed", c.showElapsed);
+    flag("show.time", c.showTime);
     flag("options.clear_on_loading", c.clearOnLoading);
     flag("options.notify_on_connect", c.notifyOnConnect);
     integer("text.max_stars", c.maxStars, 1, 10);
@@ -238,7 +242,7 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "; Optional: leave empty to use the built-in default Application ID\n"
            "client_id = " + clientId + "\n\n"
            "[text]\n"
-           "; Placeholders: {character}, {zone}, {wanted}, {stars}, {level}, {profile}, {speed}, {status}\n"
+           "; Placeholders: {character}, {zone}, {wanted}, {stars}, {level}, {profile}, {speed}, {status}, {time}\n"
            "details = {character} · {zone}\n"
            "state = {profile} · {wanted}\n"
            "wanted_some = Wanted {stars}\n"
@@ -291,7 +295,8 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "zone = 1\n"
            "wanted = 1\n"
            "profile = 1\n"
-           "elapsed = 1\n\n"
+           "elapsed = 1\n"
+           "time = 1\n\n"
            "[options]\n"
            "; Minimum update interval sent to Discord (5 to 60 seconds)\n"
            "update_interval = 5\n"
@@ -438,6 +443,12 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
     }
     const std::string speed = std::to_string(static_cast<int>(std::round(std::max(0.f, g.speedKmh))));
     const std::string status = statusText(g, c);
+    std::string clockStr;
+    if (c.showTime && g.hour >= 0 && g.hour <= 23 && g.minute >= 0 && g.minute <= 59) {
+        char tb[8];
+        snprintf(tb, sizeof(tb), "%02d:%02d", g.hour, g.minute);
+        clockStr = tb;
+    }
 
     auto fill = [&](std::string t) {
         t = replaceAll(t, "{character}", character);
@@ -446,6 +457,7 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
         t = replaceAll(t, "{profile}", profile);
         t = replaceAll(t, "{speed}", speed);
         t = replaceAll(t, "{status}", status);
+        t = replaceAll(t, "{time}", clockStr);
         return fit(cleanSeparators(t));
     };
 

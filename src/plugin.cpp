@@ -132,6 +132,12 @@ static void scriptMain() {
             s.melee = second.melee;
             const float rawSpeed = ENTITY::GET_ENTITY_SPEED(me);
             s.speedKmh = (rawSpeed > 0.f && rawSpeed < 200.f) ? (rawSpeed * 3.6f) : 0.f;
+            const int hh = CLOCK::GET_CLOCK_HOURS();
+            const int mm = CLOCK::GET_CLOCK_MINUTES();
+            if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+                s.hour = hh;
+                s.minute = mm;
+            }
 
             second.wanted = s.wanted;
             second.died = s.dead && !wasDead;

@@ -10,12 +10,13 @@ echo   piercer_richpresence_gtavi  ^|  discord.gg/framezerodevelopment
 echo ======================================================
 echo.
 echo   [1] Install to VODKA / VIctory / Darner / larp
-echo   [2] Start Simulator mode (no game required)
-echo   [3] Test Discord card (20s preview)
-echo   [4] Rebuild all (scripts\build.bat)
+echo   [2] Run simulator (no game needed)
+echo   [3] Test Discord card (20s)
+echo   [4] Uninstall from runners
+echo   [5] Rebuild all
 echo   [0] Exit
 echo.
-set /p "OP=Select an option: "
+set /p "OP=Pick an option: "
 
 if "%OP%"=="1" (
     call "scripts\install.bat"
@@ -34,6 +35,10 @@ if "%OP%"=="3" (
     goto menu
 )
 if "%OP%"=="4" (
+    call "scripts\uninstall.bat"
+    goto menu
+)
+if "%OP%"=="5" (
     call "scripts\build.bat"
     pause
     goto menu

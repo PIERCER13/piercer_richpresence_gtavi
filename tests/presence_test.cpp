@@ -78,6 +78,16 @@ int main() {
     check(emptyIdCfg.button1.label == "Discord" && emptyIdCfg.button2.label == "Site",
           "default buttons include Discord and Site");
 
+    def.details = "{character} · {zone} · {time}";
+    g.hour = 22;
+    g.minute = 40;
+    json = prp::activityJson(g, def, 1700000000);
+    check(json.find("22:40") != std::string::npos, "in-game clock formatted as HH:MM");
+
+    def.showTime = false;
+    json = prp::activityJson(g, def, 1700000000);
+    check(json.find("22:40") == std::string::npos, "show.time = 0 hides clock");
+
     def.clearOnLoading = true;
     g.loading = true;
     check(prp::activityJson(g, def, 1700000000) == "null", "clear_on_loading returns null");

@@ -1,0 +1,20 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S . -B C:\b\prp -A x64
+
+      - name: Build Release
+        run: cmake --build C:\b\prp --config Release
+
+      - name: Run unit tests
+        run: C:\b\prp\Release\presence_test.exe

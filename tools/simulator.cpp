@@ -1,12 +1,13 @@
 // Standalone Discord Rich Presence simulator (no game required).
-// Transitions smoothly through real Leonida zones, wanted levels, speeds, combat and leads.
-// Usage: simulator.exe [path\to\piercer_richpresence_gtavi.ini]
+// Usage:
+//   simulator.exe [ini_path] [--character jason|lucia] [--wanted 0-5] [--profile 0-5] [--interval sec] [--once]
 #include <windows.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -53,6 +54,38 @@ static std::vector<int> collectNamedZones() {
     return out;
 }
 
+struct Options {
+    std::string iniPath = "piercer_richpresence_gtavi.ini";
+    int fixedCharacter = -1;  // 0 = Jason, 1 = Lucia
+    int fixedWanted = -1;
+    int fixedProfile = -1;
+    int fixedInterval = -1;
+    bool once = false;
+};
+
+static Options parseArgs(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a == "--once") {
+            o.once = true;
+        } else if (a == "--character" && i + 1 < argc) {
+            std::string v = argv[++i];
+            if (v == "jason" || v == "Jason") o.fixedCharacter = 0;
+            else if (v == "lucia" || v == "Lucia") o.fixedCharacter = 1;
+        } else if (a == "--wanted" && i + 1 < argc) {
+            o.fixedWanted = std::clamp(atoi(argv[++i]), 0, 5);
+        } else if (a == "--profile" && i + 1 < argc) {
+            o.fixedProfile = std::clamp(atoi(argv[++i]), 0, prp::kTiers - 1);
+        } else if (a == "--interval" && i + 1 < argc) {
+            o.fixedInterval = std::clamp(atoi(argv[++i]), 5, 600);
+        } else if (!a.empty() && a[0] != '-') {
+            o.iniPath = a;
+        }
+    }
+    return o;
+}
+
 struct SimState {
     uint32_t character = prp::kLucia;
     int wanted = 0;
@@ -63,24 +96,29 @@ struct SimState {
     bool inWater = false;
     int zonePos = 0;
 
-    void advance(const std::vector<int>& zones, bool randomOrder) {
+    void advance(const std::vector<int>& zones, bool randomOrder, const Options& opt) {
         if (zones.empty()) return;
         zonePos = randomOrder ? (rand() % static_cast<int>(zones.size()))
                               : ((zonePos + 1) % static_cast<int>(zones.size()));
 
-        // Occasionally switch lead and shift profile gradually.
-        if (rand() % 5 == 0) character = (character == prp::kLucia) ? prp::kJason : prp::kLucia;
-        const int profileDelta = (rand() % 3) - 1;
-        profile = std::clamp(profile + profileDelta, 0, prp::kTiers - 1);
+        if (opt.fixedCharacter == 0) character = prp::kJason;
+        else if (opt.fixedCharacter == 1) character = prp::kLucia;
+        else if (rand() % 5 == 0) character = (character == prp::kLucia) ? prp::kJason : prp::kLucia;
 
-        // Smooth wanted level transitions.
-        const int roll = rand() % 100;
-        if (wanted == 0) {
-            wanted = (roll < 35) ? (1 + rand() % 2) : 0;
-        } else if (roll < 40) {
-            wanted = std::max(0, wanted - 1);
-        } else if (roll < 70) {
-            wanted = std::min(5, wanted + 1);
+        if (opt.fixedProfile >= 0) {
+            profile = opt.fixedProfile;
+        } else {
+            const int delta = (rand() % 3) - 1;
+            profile = std::clamp(profile + delta, 0, prp::kTiers - 1);
+        }
+
+        if (opt.fixedWanted >= 0) {
+            wanted = opt.fixedWanted;
+        } else {
+            const int roll = rand() % 100;
+            if (wanted == 0) wanted = (roll < 35) ? (1 + rand() % 2) : 0;
+            else if (roll < 40) wanted = std::max(0, wanted - 1);
+            else if (roll < 70) wanted = std::min(5, wanted + 1);
         }
 
         shooting = (wanted > 0 && rand() % 3 == 0);
@@ -96,12 +134,12 @@ int main(int argc, char** argv) {
     SetConsoleCtrlHandler(consoleHandler, TRUE);
     srand(static_cast<unsigned>(time(nullptr)) ^ GetCurrentProcessId());
 
-    const std::string iniPath = argc > 1 ? argv[1] : "piercer_richpresence_gtavi.ini";
-    prp::Config cfg = loadConfig(iniPath);
-    uint64_t lastIniTime = fileWriteTime(iniPath);
+    const Options opt = parseArgs(argc, argv);
+    prp::Config cfg = loadConfig(opt.iniPath);
+    uint64_t lastIniTime = fileWriteTime(opt.iniPath);
 
     if (!prp::isValidClientId(cfg.clientId)) {
-        printf("[ERROR] Missing or invalid client_id under [discord] in: %s\n", iniPath.c_str());
+        printf("[ERROR] Missing or invalid client_id under [discord] in: %s\n", opt.iniPath.c_str());
         return 2;
     }
 
@@ -111,10 +149,13 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    const int minSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMinSec;
+    const int maxSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMaxSec;
+
     printf("======================================================\n");
-    printf("  piercer_richpresence_gtavi - Simulator Mode\n");
-    printf("  Hover text: %s\n", cfg.logoText.c_str());
-    printf("  Interval: %ds-%ds | Press Ctrl+C to stop\n", cfg.simIntervalMinSec, cfg.simIntervalMaxSec);
+    printf("  piercer_richpresence_gtavi - Simulator\n");
+    printf("  Hover: %s\n", cfg.logoText.c_str());
+    printf("  Interval: %ds-%ds | Ctrl+C to quit\n", minSec, maxSec);
     printf("======================================================\n\n");
 
     DiscordIpc ipc(cfg.clientId);
@@ -132,14 +173,14 @@ int main(int argc, char** argv) {
 
         if (now - lastCfgCheck >= 3000) {
             lastCfgCheck = now;
-            const uint64_t mtime = fileWriteTime(iniPath);
+            const uint64_t mtime = fileWriteTime(opt.iniPath);
             if (mtime != 0 && mtime != lastIniTime) {
                 lastIniTime = mtime;
-                cfg = loadConfig(iniPath);
+                cfg = loadConfig(opt.iniPath);
                 ipc.setClientId(cfg.clientId);
                 announced = false;
                 nextWaitSec = 0;
-                printf("[INFO] Configuration reloaded.\n");
+                printf("[INFO] Config reloaded.\n");
             }
         }
 
@@ -160,7 +201,7 @@ int main(int argc, char** argv) {
                 nextWaitSec = 0;
             }
             if (lastSwitch == 0 || (now - lastSwitch) >= static_cast<ULONGLONG>(nextWaitSec) * 1000ull) {
-                sim.advance(zones, cfg.simRandomOrder);
+                sim.advance(zones, cfg.simRandomOrder, opt);
                 const int zIdx = zones[sim.zonePos];
 
                 prp::Snapshot g;
@@ -178,7 +219,7 @@ int main(int argc, char** argv) {
                 ipc.setActivity(prp::activityJson(g, cfg, startEpoch));
 
                 lastSwitch = now;
-                nextWaitSec = randomBetween(cfg.simIntervalMinSec, cfg.simIntervalMaxSec);
+                nextWaitSec = opt.fixedInterval > 0 ? opt.fixedInterval : randomBetween(cfg.simIntervalMinSec, cfg.simIntervalMaxSec);
                 step++;
 
                 const std::string zone = prp::zoneName(g.x, g.y, cfg.offshore);
@@ -191,13 +232,18 @@ int main(int argc, char** argv) {
                        sim.speedKmh,
                        nextWaitSec);
                 fflush(stdout);
+
+                if (opt.once) {
+                    Sleep(1500);
+                    break;
+                }
             }
         }
 
         Sleep(200);
     }
 
-    printf("\n[INFO] Stopping and clearing Discord status...\n");
+    printf("\n[INFO] Clearing Discord status...\n");
     ipc.setActivity("null");
     Sleep(300);
     ipc.close();
