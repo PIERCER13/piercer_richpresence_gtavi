@@ -121,6 +121,73 @@ int main() {
     auto ov = prp::configFrom(prp::parseIni("[general]\nlanguage = es\n[text]\nwanted_none = Custom\n"));
     check(ov.wantedNone == "Custom" && ov.tiers[0] == "Profesional", "explicit override beats language default");
 
+    // 64-bit MM3-64 hash parity with VISE (banshee = 0x4892BE1F9E76DE37, cheetah2 = 0xA7F6AF9F0637077C)
+    check(prp::mm3_64("banshee") == 0x4892BE1F9E76DE37ULL, "mm3_64('banshee') matches GTA VI 1.0.2.1");
+    check(prp::mm3_64("CHEETAH2") == 0xA7F6AF9F0637077CULL, "mm3_64 case-insensitive matches GTA VI 1.0.2.1");
+    check(prp::mm3_64("airgator") == 0x10880FEC5B245C35ULL, "mm3_64('airgator') matches GTA VI 1.0.2.1");
+
+    // Vehicle registry built-in + VehicleForge addons.tsv parsing
+    prp::VehicleRegistry vreg;
+    const auto* stockBanshee = vreg.findByHash64(0x4892BE1F9E76DE37ULL);
+    check(stockBanshee != nullptr && stockBanshee->displayName == "Bravado Banshee", "built-in banshee lookup");
+    const size_t addonCount = vreg.parseAddonsTsv(
+        "id\tname\tmaker\tcategory\thash\n"
+        "fz_gtr_r34\tNissan Skyline GT-R R34\tNissan\tSports\t\n"
+        "fz_vcpd_chgr\tVCPD Charger Pursuit\tBravado\tEmergency\t0x1122334455667788\n");
+    check(addonCount == 2 && vreg.addonCount() == 2, "parsed 2 VehicleForge addons.tsv entries");
+    const auto* r34 = vreg.findByHash64(prp::mm3_64("fz_gtr_r34"));
+    check(r34 != nullptr && r34->displayName == "Nissan Skyline GT-R R34" && r34->isAddon, "addon lookup by computed mm3_64");
+    const auto* chgr = vreg.findByHash64(0x1122334455667788ULL);
+    check(chgr != nullptr && chgr->displayName == "VCPD Charger Pursuit", "addon lookup by explicit hex hash");
+
+    // Runtime & Multiplayer client auto-detection
+    check(!prp::detectRuntimeFromModules({}).isMultiplayer, "empty modules -> Story Mode");
+    check(prp::detectRuntimeFromModules({"vise_core.dll"}).id == "vise", "vise_core.dll -> VISE");
+    auto rtVimp = prp::detectRuntimeFromModules({"vise_core.dll", "vimp_client.dll"});
+    check(rtVimp.isMultiplayer && rtVimp.label == "VI:MP", "vimp_client.dll -> VI:MP");
+    auto rtFaster = prp::detectRuntimeFromModules({"FasterMP.dll"});
+    check(rtFaster.isMultiplayer && rtFaster.label == "FasterMP", "FasterMP.dll -> FasterMP");
+    auto rtVodka = prp::detectRuntimeFromModules({"vodka_core.dll"});
+    check(rtVodka.isMultiplayer && rtVodka.label == "VODKA", "vodka_core.dll -> VODKA");
+    auto rtSixm = prp::detectRuntimeFromModules({"sixm_client.dll"});
+    check(rtSixm.isMultiplayer && rtSixm.label == "SixM", "sixm_client.dll -> SixM");
+
+    // VISE bridge JSON parsing
+    auto br = prp::parseViseBridgeJson(
+        "{\"mission_active\":true,\"mission_title\":\"Vice Keys Heist\",\"mission_chapter\":2,"
+        "\"vehicle_name\":\"Nissan Skyline GT-R R34\",\"updated_at\":1750000000}");
+    check(br.valid && br.missionActive && br.missionTitle == "Vice Keys Heist" && br.missionChapter == 2,
+          "VISE bridge mission JSON parsed");
+    check(br.vehicleName == "Nissan Skyline GT-R R34" && br.updatedAt == 1750000000, "VISE bridge vehicle JSON parsed");
+
+    // New placeholders: {vehicle}, {mission}, {mode}, {region} in PT-BR preset
+    auto ptPreset = prp::configFrom(prp::parseIni(
+        "[general]\nlanguage = pt-BR\n"
+        "[text]\ndetails = {mode} · {region}\nstate = {mission} · {vehicle}\n"));
+    prp::Snapshot mpSnap;
+    mpSnap.loading = false;
+    mpSnap.character = prp::kJason;
+    mpSnap.x = -1146.3f;
+    mpSnap.y = 77.1f;
+    mpSnap.inVehicle = true;
+    mpSnap.vehicle = "Bravado Banshee";
+    mpSnap.missionActive = true;
+    mpSnap.missionTitle = "Vice Keys Heist";
+    mpSnap.mode = "VI:MP";
+    mpSnap.isMultiplayer = true;
+    const std::string mpJson = prp::activityJson(mpSnap, ptPreset, 1700000000);
+    check(mpJson.find("VI:MP · ") != std::string::npos, "{mode} placeholder rendered");
+    check(mpJson.find("Missão: Vice Keys Heist · Dirigindo Bravado Banshee") != std::string::npos,
+          "{mission} and {vehicle} placeholders rendered in PT-BR");
+
+    // Clean separators when on foot & no mission active
+    mpSnap.inVehicle = false;
+    mpSnap.missionActive = false;
+    ptPreset.state = "{mission} · {vehicle} · {wanted}";
+    const std::string footJson = prp::activityJson(mpSnap, ptPreset, 1700000000);
+    check(footJson.find("\"state\":\"Sem estrelas\"") != std::string::npos,
+          "empty {mission} and {vehicle} leave no dangling separators");
+
     printf("all tests passed\n");
     return 0;
 }
