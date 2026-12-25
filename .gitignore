@@ -1,0 +1,20 @@
+# Build outputs
+build/
+out/
+CMakeFiles/
+CMakeCache.txt
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+
+# Local personal config
+piercer_richpresence_gtavi.ini
+
+# Logs & temp
+*.log
+*.bak
+*.disabled
+.DS_Store
+Thumbs.db
