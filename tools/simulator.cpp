@@ -30,7 +30,8 @@ enum MenuId : UINT {
     ID_NEXT = 2002,
     ID_OPEN_INI = 2003,
     ID_OPEN_DIR = 2004,
-    ID_EXIT = 2005
+    ID_JOIN_DISCORD = 2005,
+    ID_EXIT = 2006
 };
 
 std::atomic<bool> g_stop{false};
@@ -211,6 +212,7 @@ void showTrayMenu(HWND hwnd) {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, ID_OPEN_INI, L"Open config (.ini)");
     AppendMenuW(menu, MF_STRING, ID_OPEN_DIR, L"Open folder");
+    AppendMenuW(menu, MF_STRING, ID_JOIN_DISCORD, L"Join Framezero Discord");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, ID_EXIT, L"Exit");
     SetForegroundWindow(hwnd);
@@ -241,6 +243,9 @@ LRESULT CALLBACK trayWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case ID_OPEN_DIR:
             ShellExecuteA(nullptr, "open", dirOf(g_iniPath).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            break;
+        case ID_JOIN_DISCORD:
+            ShellExecuteA(nullptr, "open", prp::kDefaultDiscordUrl, nullptr, nullptr, SW_SHOWNORMAL);
             break;
         case ID_EXIT:
             g_stop = true;
