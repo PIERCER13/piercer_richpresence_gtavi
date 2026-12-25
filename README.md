@@ -6,7 +6,7 @@
 
 `C++17` · `x64` · `VODKA` · `VIctory` · `Darner` · `larp` · `LarpCity`
 
-[Português](README.pt-BR.md) · [Changelog](CHANGELOG.md) · [License](LICENSE.md)
+[Português](README.pt-BR.md) · [License](LICENSE.md)
 
 </div>
 
