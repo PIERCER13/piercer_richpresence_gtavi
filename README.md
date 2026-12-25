@@ -56,9 +56,8 @@ No extra DLLs or VC++ redistributable required (`KERNEL32.dll`, `msvcrt.dll` and
 All settings live in `piercer_richpresence_gtavi.ini` (UTF-8) right next to `piercer_richpresence_gtavi.asi`. Save the file and the plugin reloads it automatically in-game.
 
 Ready-to-use templates:
-- `piercer_richpresence_gtavi.example.ini` (Portuguese BR)
-- `examples/piercer_richpresence_gtavi.pt-BR.ini` (Portuguese BR)
-- `examples/piercer_richpresence_gtavi.en.ini` (English)
+- `config/piercer_richpresence_gtavi.en.ini` (English)
+- `config/piercer_richpresence_gtavi.pt-BR.ini` (Portuguese BR)
 
 ### Placeholders
 
@@ -99,8 +98,9 @@ Ready-to-use templates:
 
 ```text
 piercer_richpresence_gtavi/
-├── build/                              # Compiled .asi and test tools
-├── examples/                           # EN & PT-BR .ini templates
+├── build/                              # Compiled .asi and test tools (gitignored)
+├── config/                             # EN & PT-BR .ini templates
+├── scripts/                            # build.bat, install.bat, test_discord.bat
 ├── SDK/                                # ViceHook SDK
 ├── src/
 │   ├── discord_ipc.h                   # Non-blocking Discord IPC pipe client
@@ -112,17 +112,14 @@ piercer_richpresence_gtavi/
 ├── tools/
 │   ├── rpc_test.cpp                    # Standalone Discord card tester
 │   └── simulator.cpp                   # Standalone simulator (no game required)
-├── build.bat
-├── CMakeLists.txt
-├── install.bat
-├── start.bat
-├── test_discord.bat
-├── piercer_richpresence_gtavi.example.ini
+├── .gitignore
 ├── CHANGELOG.md
+├── CMakeLists.txt
 ├── LICENSE
 ├── LICENSE.md
 ├── README.md
-└── README.pt-BR.md
+├── README.pt-BR.md
+└── start.bat                           # Single 1-click entry point
 ```
 
 ## Troubleshooting

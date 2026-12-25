@@ -9,20 +9,20 @@ echo ======================================================
 echo   piercer_richpresence_gtavi  ^|  discord.gg/framezerodevelopment
 echo ======================================================
 echo.
-echo   [1] Install to VODKA (in-game mode)
+echo   [1] Install to VODKA / VIctory / Darner / larp
 echo   [2] Start Simulator mode (no game required)
 echo   [3] Test Discord card (20s preview)
-echo   [4] Rebuild all (build.bat)
+echo   [4] Rebuild all (scripts\build.bat)
 echo   [0] Exit
 echo.
 set /p "OP=Select an option: "
 
 if "%OP%"=="1" (
-    call "install.bat"
+    call "scripts\install.bat"
     goto menu
 )
 if "%OP%"=="2" (
-    if not exist "build\simulator.exe" call "build.bat"
+    if not exist "build\simulator.exe" call "scripts\build.bat"
     if errorlevel 1 ( pause & goto menu )
     cls
     "build\simulator.exe" "piercer_richpresence_gtavi.ini"
@@ -30,11 +30,11 @@ if "%OP%"=="2" (
     goto menu
 )
 if "%OP%"=="3" (
-    call "test_discord.bat"
+    call "scripts\test_discord.bat"
     goto menu
 )
 if "%OP%"=="4" (
-    call "build.bat"
+    call "scripts\build.bat"
     pause
     goto menu
 )

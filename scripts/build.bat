@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 if not exist "build" mkdir "build"
 
@@ -26,7 +26,7 @@ echo [OK] Build complete. Running unit tests...
 "build\presence_test.exe"
 if errorlevel 1 goto fail
 echo.
-echo Output: %~dp0build\
+echo Output: %CD%\build\
 exit /b 0
 
 :fail

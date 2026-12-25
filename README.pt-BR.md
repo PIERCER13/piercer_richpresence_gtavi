@@ -56,9 +56,8 @@ Não precisa de DLLs extras nem pacote VC++ (`KERNEL32.dll`, `msvcrt.dll` e `Vic
 Todas as opções ficam em `piercer_richpresence_gtavi.ini` (UTF-8) ao lado do `piercer_richpresence_gtavi.asi`. Ao salvar, o plugin recarrega sozinho dentro do jogo.
 
 Templates prontos:
-- `piercer_richpresence_gtavi.example.ini` (Português BR)
-- `examples/piercer_richpresence_gtavi.pt-BR.ini` (Português BR)
-- `examples/piercer_richpresence_gtavi.en.ini` (Inglês)
+- `config/piercer_richpresence_gtavi.pt-BR.ini` (Português BR)
+- `config/piercer_richpresence_gtavi.en.ini` (Inglês)
 
 ### Variáveis (placeholders)
 
@@ -99,8 +98,9 @@ Templates prontos:
 
 ```text
 piercer_richpresence_gtavi/
-├── build/                              # .asi compilado e ferramentas de teste
-├── examples/                           # Templates .ini em EN e PT-BR
+├── build/                              # .asi compilado e ferramentas de teste (gitignored)
+├── config/                             # Templates .ini em EN e PT-BR
+├── scripts/                            # build.bat, install.bat, test_discord.bat
 ├── SDK/                                # ViceHook SDK
 ├── src/
 │   ├── discord_ipc.h                   # Cliente IPC não-bloqueante do Discord
@@ -112,17 +112,14 @@ piercer_richpresence_gtavi/
 ├── tools/
 │   ├── rpc_test.cpp                    # Testador standalone do card no Discord
 │   └── simulator.cpp                   # Simulador standalone (sem jogo)
-├── build.bat
-├── CMakeLists.txt
-├── install.bat
-├── start.bat
-├── test_discord.bat
-├── piercer_richpresence_gtavi.example.ini
+├── .gitignore
 ├── CHANGELOG.md
+├── CMakeLists.txt
 ├── LICENSE
 ├── LICENSE.md
 ├── README.md
-└── README.pt-BR.md
+├── README.pt-BR.md
+└── start.bat                           # Ponto de entrada único em 1 clique
 ```
 
 ## Problemas comuns

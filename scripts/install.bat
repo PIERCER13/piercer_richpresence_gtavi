@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal enabledelayedexpansion
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ==================================================
 echo   piercer_richpresence_gtavi - Installer
@@ -11,7 +11,7 @@ echo.
 
 if not exist "build\piercer_richpresence_gtavi.asi" (
     echo [INFO] .asi binary not found in build\. Building first...
-    call "build.bat"
+    call "scripts\build.bat"
     if errorlevel 1 exit /b 1
 )
 
@@ -92,7 +92,7 @@ if not exist "!DEST!\piercer_richpresence_gtavi.ini" (
     if exist "piercer_richpresence_gtavi.ini" (
         copy /y "piercer_richpresence_gtavi.ini" "!DEST!\piercer_richpresence_gtavi.ini" >nul
     ) else (
-        copy /y "piercer_richpresence_gtavi.example.ini" "!DEST!\piercer_richpresence_gtavi.ini" >nul
+        copy /y "config\piercer_richpresence_gtavi.en.ini" "!DEST!\piercer_richpresence_gtavi.ini" >nul
     )
     echo [OK] Created piercer_richpresence_gtavi.ini in: !DEST!
 ) else (
