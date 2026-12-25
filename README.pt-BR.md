@@ -6,7 +6,7 @@
 
 `C++17` · `x64` · `VODKA` · `VIctory` · `Darner` · `larp` · `LarpCity`
 
-[English](README.md) · [Changelog](CHANGELOG.md) · [Licença](LICENSE.md)
+[English](README.md) · [Licença](LICENSE.md)
 
 </div>
 
@@ -25,10 +25,15 @@ Sem DLL extra. Importa só `KERNEL32.dll`, `msvcrt.dll` e `ViceHook.dll`.
 É só abrir o **`start.bat`**:
 
 - `[1]` Instalar em **VODKA**, **VIctory**, **Darner**, **larp** ou **LarpCity** (detecta automático)
-- `[2]` Rodar simulador (sem jogo)
-- `[3]` Testar card no Discord por 20s
-- `[4]` Desinstalar dos runners
-- `[5]` Recompilar tudo + rodar testes
+- `[2]` Rodar simulador (console, rotas por zonas vizinhas + relógio simulado)
+- `[3]` Rodar simulador na **bandeja do sistema** (`--tray`, fica perto do relógio com Pausar / Próxima / Abrir `.ini` / Sair)
+- `[4]` Editor visual do `.ini` com **preview ao vivo** do card
+- `[5]` Aplicar preset pronto (`Clean` / `Roleplay` / `Full`)
+- `[6]` Ligar/desligar **iniciar com o Windows** (no Tray)
+- `[7]` Testar card no Discord por 20s
+- `[8]` Checar atualização no GitHub Releases
+- `[9]` Desinstalar dos runners
+- `[B]` Recompilar tudo + rodar testes
 
 Ou manual: copie `build/piercer_richpresence_gtavi.asi` para a pasta `mods\` do seu runner. Se não tiver `.ini` do lado, ele cria um padrão sozinho ao abrir.
 
@@ -43,6 +48,7 @@ build\simulator.exe --once
 
 | Flag | O que faz |
 |---|---|
+| `--tray` / `--silent` | Roda escondido na bandeja do Windows (clique direito: Pausar, Próxima cena, Abrir `.ini`, Sair) |
 | `--character jason\|lucia` | Trava o personagem |
 | `--wanted 0..5` | Trava as estrelas |
 | `--profile 0..5` | Trava o tier do perfil criminal |
@@ -55,7 +61,7 @@ Salve em UTF-8 ao lado do `.asi` (ou do `simulator.exe`). Recarrega sozinho em a
 
 Templates em `config/` (`pt-BR` e `en`).
 
-**Variáveis:** `{character}`, `{zone}`, `{wanted}`, `{stars}`, `{level}`, `{profile}`, `{speed}`, `{status}`.
+**Variáveis:** `{character}`, `{zone}`, `{wanted}`, `{stars}`, `{level}`, `{profile}`, `{speed}`, `{status}`, `{time}`.
 
 Campos desativados limpam separadores sobrando (`·`, `|`, `—`, `-`) sozinhos e respeitam o limite de tamanho em UTF-8.
 
@@ -112,7 +118,7 @@ start.bat   menu em 1 clique
 - **Não aparece no Discord:** ative *Configurações do Usuário → Privacidade de Atividade → Compartilhar suas atividades detectadas com outras pessoas*, e garanta que Discord e jogo rodem no mesmo nível de permissão.
 - **Cadê o `ViceHook.log`?** Nas builds novas de VODKA/VISE o log sai em `vise.log` (procure por `piercer_richpresence_gtavi`).
 - **Sempre em `(estimated)`:** normal quando usa outro modelo ou quando o jogo retorna `6` na native de perfil.
-- **Imagens demorando:** links externos levam alguns segundos pro Discord cachear; subindo em *Art Assets* no Developer Portal carrega na hora.
+- **Imagens demorando:** links externos levam alguns segundos pro Discord cachear; veja [docs/ART_ASSETS.md](docs/ART_ASSETS.md) para subir direto no seu App do Discord Developer Portal.
 
 ## Links
 
