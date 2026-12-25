@@ -1,13 +1,19 @@
 // Standalone Discord Rich Presence simulator (no game required).
+// Supports:
+//   - Realistic neighbor routing across Leonida zones
+//   - Simulated in-game clock ({time})
+//   - System Tray mode (--tray / --silent) with Pause, Next Scene, Open .ini, Open Folder, Exit
+//   - Live hot-reload of .ini every 3 seconds
+//
 // Usage:
-//   simulator.exe [ini_path] [--character jason|lucia] [--wanted 0-5] [--profile 0-5] [--interval sec] [--once]
+//   simulator.exe [ini_path] [--tray|--silent] [--character jason|lucia] [--wanted 0-5] [--profile 0-5] [--interval sec] [--once]
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -15,23 +21,41 @@
 #include "discord_ipc.h"
 #include "presence.h"
 
-static std::atomic<bool> g_stop{false};
+namespace {
 
-static BOOL WINAPI consoleHandler(DWORD type) {
+constexpr UINT kTrayMsg = WM_APP + 1;
+constexpr UINT kTrayId = 1001;
+enum MenuId : UINT {
+    ID_PAUSE = 2001,
+    ID_NEXT = 2002,
+    ID_OPEN_INI = 2003,
+    ID_OPEN_DIR = 2004,
+    ID_EXIT = 2005
+};
+
+std::atomic<bool> g_stop{false};
+std::atomic<bool> g_paused{false};
+std::atomic<bool> g_forceNext{false};
+std::string g_iniPath;
+HWND g_trayHwnd = nullptr;
+NOTIFYICONDATAW g_nid{};
+
+BOOL WINAPI consoleHandler(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT) {
         g_stop = true;
+        if (g_trayHwnd) PostMessageW(g_trayHwnd, WM_CLOSE, 0, 0);
         return TRUE;
     }
     return FALSE;
 }
 
-static uint64_t fileWriteTime(const std::string& path) {
+uint64_t fileWriteTime(const std::string& path) {
     WIN32_FILE_ATTRIBUTE_DATA data{};
     if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data)) return 0;
     return (static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
 }
 
-static prp::Config loadConfig(const std::string& path) {
+prp::Config loadConfig(const std::string& path) {
     std::string text;
     if (FILE* f = fopen(path.c_str(), "rb")) {
         char buf[4096];
@@ -41,12 +65,17 @@ static prp::Config loadConfig(const std::string& path) {
     return prp::configFrom(prp::parseIni(text));
 }
 
-static int randomBetween(int lo, int hi) {
+int randomBetween(int lo, int hi) {
     if (hi <= lo) return lo;
     return lo + (rand() % (hi - lo + 1));
 }
 
-static std::vector<int> collectNamedZones() {
+std::string dirOf(const std::string& path) {
+    const size_t slash = path.find_last_of("\\/");
+    return slash == std::string::npos ? "." : path.substr(0, slash);
+}
+
+std::vector<int> collectNamedZones() {
     std::vector<int> out;
     for (int i = 0; i < static_cast<int>(std::size(kZones)); i++) {
         if (kZones[i].kind >= 3 && kZones[i].named) out.push_back(i);
@@ -54,21 +83,49 @@ static std::vector<int> collectNamedZones() {
     return out;
 }
 
+int pickNeighborZone(const std::vector<int>& zones, int currentPos) {
+    if (zones.size() <= 1) return currentPos;
+    const int curIdx = zones[currentPos];
+    const float cx = kZones[curIdx].x;
+    const float cy = kZones[curIdx].y;
+
+    struct Cand {
+        int pos;
+        float distSq;
+    };
+    std::vector<Cand> cands;
+    cands.reserve(zones.size() - 1);
+    for (int pos = 0; pos < static_cast<int>(zones.size()); pos++) {
+        if (pos == currentPos) continue;
+        const int idx = zones[pos];
+        const float dx = kZones[idx].x - cx;
+        const float dy = kZones[idx].y - cy;
+        cands.push_back({pos, dx * dx + dy * dy});
+    }
+    const size_t k = std::min<size_t>(8, cands.size());
+    std::partial_sort(cands.begin(), cands.begin() + static_cast<ptrdiff_t>(k), cands.end(),
+                      [](const Cand& a, const Cand& b) { return a.distSq < b.distSq; });
+    return cands[rand() % static_cast<int>(k)].pos;
+}
+
 struct Options {
     std::string iniPath = "piercer_richpresence_gtavi.ini";
-    int fixedCharacter = -1;  // 0 = Jason, 1 = Lucia
+    int fixedCharacter = -1;
     int fixedWanted = -1;
     int fixedProfile = -1;
     int fixedInterval = -1;
     bool once = false;
+    bool tray = false;
 };
 
-static Options parseArgs(int argc, char** argv) {
+Options parseArgs(int argc, char** argv) {
     Options o;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         if (a == "--once") {
             o.once = true;
+        } else if (a == "--tray" || a == "--silent") {
+            o.tray = true;
         } else if (a == "--character" && i + 1 < argc) {
             std::string v = argv[++i];
             if (v == "jason" || v == "Jason") o.fixedCharacter = 0;
@@ -90,6 +147,7 @@ struct SimState {
     uint32_t character = prp::kLucia;
     int wanted = 0;
     int profile = 0;
+    int minutesOfDay = 20 * 60 + 15;  // starts at 20:15
     float speedKmh = 0;
     bool shooting = false;
     bool melee = false;
@@ -98,12 +156,20 @@ struct SimState {
 
     void advance(const std::vector<int>& zones, bool randomOrder, const Options& opt) {
         if (zones.empty()) return;
-        zonePos = randomOrder ? (rand() % static_cast<int>(zones.size()))
-                              : ((zonePos + 1) % static_cast<int>(zones.size()));
+        // Move to a neighboring area 85% of the time for realistic routing.
+        if (randomOrder && (rand() % 100 < 85)) {
+            zonePos = pickNeighborZone(zones, zonePos);
+        } else {
+            zonePos = randomOrder ? (rand() % static_cast<int>(zones.size()))
+                                  : ((zonePos + 1) % static_cast<int>(zones.size()));
+        }
+
+        // Advance simulated in-game clock by 10-35 minutes.
+        minutesOfDay = (minutesOfDay + randomBetween(10, 35)) % (24 * 60);
 
         if (opt.fixedCharacter == 0) character = prp::kJason;
         else if (opt.fixedCharacter == 1) character = prp::kLucia;
-        else if (rand() % 5 == 0) character = (character == prp::kLucia) ? prp::kJason : prp::kLucia;
+        else if (rand() % 6 == 0) character = (character == prp::kLucia) ? prp::kJason : prp::kLucia;
 
         if (opt.fixedProfile >= 0) {
             profile = opt.fixedProfile;
@@ -116,9 +182,9 @@ struct SimState {
             wanted = opt.fixedWanted;
         } else {
             const int roll = rand() % 100;
-            if (wanted == 0) wanted = (roll < 35) ? (1 + rand() % 2) : 0;
-            else if (roll < 40) wanted = std::max(0, wanted - 1);
-            else if (roll < 70) wanted = std::min(5, wanted + 1);
+            if (wanted == 0) wanted = (roll < 30) ? (1 + rand() % 2) : 0;
+            else if (roll < 42) wanted = std::max(0, wanted - 1);
+            else if (roll < 72) wanted = std::min(5, wanted + 1);
         }
 
         shooting = (wanted > 0 && rand() % 3 == 0);
@@ -129,34 +195,143 @@ struct SimState {
     }
 };
 
+void updateTrayTip(const wchar_t* tip) {
+    if (!g_trayHwnd) return;
+    wcsncpy(g_nid.szTip, tip, 127);
+    g_nid.szTip[127] = L'\0';
+    Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+}
+
+void showTrayMenu(HWND hwnd) {
+    POINT pt{};
+    GetCursorPos(&pt);
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, ID_PAUSE, g_paused ? L"Resume" : L"Pause");
+    AppendMenuW(menu, MF_STRING, ID_NEXT, L"Next scene now");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, ID_OPEN_INI, L"Open config (.ini)");
+    AppendMenuW(menu, MF_STRING, ID_OPEN_DIR, L"Open folder");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, ID_EXIT, L"Exit");
+    SetForegroundWindow(hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd, nullptr);
+    DestroyMenu(menu);
+}
+
+LRESULT CALLBACK trayWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case kTrayMsg:
+        if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) {
+            showTrayMenu(hwnd);
+        } else if (lp == WM_LBUTTONDBLCLK) {
+            g_forceNext = true;
+        }
+        return 0;
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case ID_PAUSE:
+            g_paused = !g_paused;
+            updateTrayTip(g_paused ? L"GTA VI Rich Presence (Paused)" : L"GTA VI Rich Presence (Active)");
+            break;
+        case ID_NEXT:
+            g_forceNext = true;
+            break;
+        case ID_OPEN_INI:
+            ShellExecuteA(nullptr, "open", g_iniPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            break;
+        case ID_OPEN_DIR:
+            ShellExecuteA(nullptr, "open", dirOf(g_iniPath).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            break;
+        case ID_EXIT:
+            g_stop = true;
+            PostQuitMessage(0);
+            break;
+        default:
+            break;
+        }
+        return 0;
+    case WM_DESTROY:
+        g_stop = true;
+        PostQuitMessage(0);
+        return 0;
+    default:
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+}
+
+bool createTrayIcon() {
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = trayWndProc;
+    wc.hInstance = inst;
+    wc.lpszClassName = L"PiercerGTAVITrayWnd";
+    RegisterClassExW(&wc);
+
+    g_trayHwnd = CreateWindowExW(0, wc.lpszClassName, L"GTA VI Rich Presence", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, inst, nullptr);
+    if (!g_trayHwnd) return false;
+
+    g_nid.cbSize = sizeof(g_nid);
+    g_nid.hWnd = g_trayHwnd;
+    g_nid.uID = kTrayId;
+    g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    g_nid.uCallbackMessage = kTrayMsg;
+    g_nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wcsncpy(g_nid.szTip, L"GTA VI Rich Presence (Active)", 127);
+    return Shell_NotifyIconW(NIM_ADD, &g_nid) != FALSE;
+}
+
+void removeTrayIcon() {
+    if (g_trayHwnd) {
+        Shell_NotifyIconW(NIM_DELETE, &g_nid);
+        DestroyWindow(g_trayHwnd);
+        g_trayHwnd = nullptr;
+    }
+}
+
+void pumpMessages() {
+    MSG msg{};
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCtrlHandler(consoleHandler, TRUE);
     srand(static_cast<unsigned>(time(nullptr)) ^ GetCurrentProcessId());
 
     const Options opt = parseArgs(argc, argv);
+    g_iniPath = opt.iniPath;
     prp::Config cfg = loadConfig(opt.iniPath);
     uint64_t lastIniTime = fileWriteTime(opt.iniPath);
 
     if (!prp::isValidClientId(cfg.clientId)) {
-        printf("[ERROR] Missing or invalid client_id under [discord] in: %s\n", opt.iniPath.c_str());
+        if (!opt.tray) printf("[ERROR] Missing or invalid client_id under [discord] in: %s\n", opt.iniPath.c_str());
         return 2;
     }
 
     const std::vector<int> zones = collectNamedZones();
     if (zones.empty()) {
-        printf("[ERROR] No map zones loaded.\n");
+        if (!opt.tray) printf("[ERROR] No map zones loaded.\n");
         return 2;
     }
 
-    const int minSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMinSec;
-    const int maxSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMaxSec;
-
-    printf("======================================================\n");
-    printf("  piercer_richpresence_gtavi - Simulator\n");
-    printf("  Hover: %s\n", cfg.logoText.c_str());
-    printf("  Interval: %ds-%ds | Ctrl+C to quit\n", minSec, maxSec);
-    printf("======================================================\n\n");
+    if (opt.tray) {
+        if (HWND cw = GetConsoleWindow()) ShowWindow(cw, SW_HIDE);
+        createTrayIcon();
+    } else {
+        const int minSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMinSec;
+        const int maxSec = opt.fixedInterval > 0 ? opt.fixedInterval : cfg.simIntervalMaxSec;
+        printf("======================================================\n");
+        printf("  piercer_richpresence_gtavi - Simulator\n");
+        printf("  Hover: %s\n", cfg.logoText.c_str());
+        printf("  Interval: %ds-%ds | Neighbor routing ON | Ctrl+C to quit\n", minSec, maxSec);
+        printf("======================================================\n\n");
+    }
 
     DiscordIpc ipc(cfg.clientId);
     SimState sim;
@@ -166,9 +341,11 @@ int main(int argc, char** argv) {
     int step = 0;
     int nextWaitSec = 0;
     bool announced = false;
+    bool clearedForPause = false;
     ULONGLONG lastTry = 0, lastSwitch = 0, lastCfgCheck = 0;
 
     while (!g_stop) {
+        if (opt.tray) pumpMessages();
         const ULONGLONG now = GetTickCount64();
 
         if (now - lastCfgCheck >= 3000) {
@@ -180,14 +357,27 @@ int main(int argc, char** argv) {
                 ipc.setClientId(cfg.clientId);
                 announced = false;
                 nextWaitSec = 0;
-                printf("[INFO] Config reloaded.\n");
+                if (!opt.tray) printf("[INFO] Config reloaded.\n");
             }
+        }
+
+        if (g_paused) {
+            if (!clearedForPause && ipc.isReady()) {
+                ipc.setActivity("null");
+                clearedForPause = true;
+            }
+            Sleep(150);
+            continue;
+        }
+        if (clearedForPause) {
+            clearedForPause = false;
+            g_forceNext = true;
         }
 
         if (ipc.state() == DiscordIpc::State::Disconnected && (lastTry == 0 || now - lastTry >= 5000)) {
             lastTry = now;
             announced = false;
-            if (!ipc.connect()) {
+            if (!ipc.connect() && !opt.tray) {
                 printf("[WARN] %s - retrying in 5s...\n", ipc.lastError().c_str());
             }
         }
@@ -197,10 +387,12 @@ int main(int argc, char** argv) {
         if (ipc.isReady()) {
             if (!announced) {
                 announced = true;
-                printf("[OK] Connected to Discord.\n");
+                if (!opt.tray) printf("[OK] Connected to Discord.\n");
                 nextWaitSec = 0;
             }
-            if (lastSwitch == 0 || (now - lastSwitch) >= static_cast<ULONGLONG>(nextWaitSec) * 1000ull) {
+            const bool due = g_forceNext.exchange(false) || lastSwitch == 0 ||
+                             (now - lastSwitch) >= static_cast<ULONGLONG>(nextWaitSec) * 1000ull;
+            if (due) {
                 sim.advance(zones, cfg.simRandomOrder, opt);
                 const int zIdx = zones[sim.zonePos];
 
@@ -213,25 +405,30 @@ int main(int argc, char** argv) {
                 g.shooting = sim.shooting;
                 g.melee = sim.melee;
                 g.inWater = sim.inWater;
+                g.hour = sim.minutesOfDay / 60;
+                g.minute = sim.minutesOfDay % 60;
                 g.x = kZones[zIdx].x;
                 g.y = kZones[zIdx].y;
 
                 ipc.setActivity(prp::activityJson(g, cfg, startEpoch));
 
                 lastSwitch = now;
-                nextWaitSec = opt.fixedInterval > 0 ? opt.fixedInterval : randomBetween(cfg.simIntervalMinSec, cfg.simIntervalMaxSec);
+                nextWaitSec = opt.fixedInterval > 0 ? opt.fixedInterval
+                                                    : randomBetween(cfg.simIntervalMinSec, cfg.simIntervalMaxSec);
                 step++;
 
-                const std::string zone = prp::zoneName(g.x, g.y, cfg.offshore);
-                printf("[%02d] %s | %s | %s | %d star(s) | %.0f km/h | next in %ds\n",
-                       step,
-                       sim.character == prp::kLucia ? cfg.lucia.c_str() : cfg.jason.c_str(),
-                       zone.c_str(),
-                       cfg.tiers[sim.profile].c_str(),
-                       sim.wanted,
-                       sim.speedKmh,
-                       nextWaitSec);
-                fflush(stdout);
+                if (!opt.tray) {
+                    const std::string zone = prp::zoneName(g.x, g.y, cfg.offshore);
+                    printf("[%02d] %02d:%02d | %s | %s | %s | %d star(s) | %.0f km/h | next in %ds\n",
+                           step, g.hour, g.minute,
+                           sim.character == prp::kLucia ? cfg.lucia.c_str() : cfg.jason.c_str(),
+                           zone.c_str(),
+                           cfg.tiers[sim.profile].c_str(),
+                           sim.wanted,
+                           sim.speedKmh,
+                           nextWaitSec);
+                    fflush(stdout);
+                }
 
                 if (opt.once) {
                     Sleep(1500);
@@ -240,12 +437,13 @@ int main(int argc, char** argv) {
             }
         }
 
-        Sleep(200);
+        Sleep(150);
     }
 
-    printf("\n[INFO] Clearing Discord status...\n");
+    if (!opt.tray) printf("\n[INFO] Clearing Discord status...\n");
     ipc.setActivity("null");
     Sleep(300);
     ipc.close();
+    if (opt.tray) removeTrayIcon();
     return 0;
 }
