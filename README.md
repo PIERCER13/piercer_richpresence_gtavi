@@ -25,10 +25,15 @@ Zero extra DLLs. Links only against `KERNEL32.dll`, `msvcrt.dll` and `ViceHook.d
 Just run **`start.bat`**:
 
 - `[1]` Install to **VODKA**, **VIctory**, **Darner**, **larp** or **LarpCity** (auto-detects what you have)
-- `[2]` Run simulator (no game needed)
-- `[3]` Test card on Discord for 20s
-- `[4]` Uninstall from runners
-- `[5]` Rebuild everything + run unit tests
+- `[2]` Run simulator (console, neighbor routing + simulated clock)
+- `[3]` Run simulator in **System Tray** (`--tray`, runs quietly near the clock with Pause / Next / Open `.ini` / Exit)
+- `[4]` Visual config editor with **live Discord card preview**
+- `[5]` Apply a preset (`Clean` / `Roleplay` / `Full`)
+- `[6]` Toggle Windows auto-start (launches simulator in Tray)
+- `[7]` Test card on Discord for 20s
+- `[8]` Check for updates on GitHub Releases
+- `[9]` Uninstall from runners
+- `[B]` Rebuild everything + run unit tests
 
 Or do it by hand: copy `build/piercer_richpresence_gtavi.asi` into your runner's `mods\` folder. If there's no `.ini` next to it yet, one gets created automatically on launch.
 
@@ -43,6 +48,7 @@ build\simulator.exe --once
 
 | Flag | What it does |
 |---|---|
+| `--tray` / `--silent` | Run hidden in the Windows System Tray (right-click menu: Pause, Next scene, Open `.ini`, Exit) |
 | `--character jason\|lucia` | Lock the lead |
 | `--wanted 0..5` | Lock wanted stars |
 | `--profile 0..5` | Lock criminal profile tier |
@@ -55,7 +61,7 @@ Save as UTF-8 next to the `.asi` (or next to `simulator.exe`). It reloads automa
 
 Templates live in `config/` (`en` and `pt-BR`).
 
-**Placeholders:** `{character}`, `{zone}`, `{wanted}`, `{stars}`, `{level}`, `{profile}`, `{speed}`, `{status}`.
+**Placeholders:** `{character}`, `{zone}`, `{wanted}`, `{stars}`, `{level}`, `{profile}`, `{speed}`, `{status}`, `{time}`.
 
 Empty/disabled fields clean up dangling separators (`·`, `|`, `—`, `-`) automatically, and long lines trim cleanly on UTF-8 boundaries.
 
@@ -112,7 +118,7 @@ start.bat   1-click menu
 - **Nothing shows on Discord:** turn on *User Settings → Activity Privacy → Share your detected activities with others*, and make sure Discord and the game run at the same privilege level.
 - **Can't find `ViceHook.log`:** newer VODKA/VISE builds log to `vise.log` (search for `piercer_richpresence_gtavi`).
 - **Stuck on `(estimated)`:** normal if playing another model or if the game returns `6` for the profile native.
-- **Slow images:** external URLs take a moment to proxy on Discord's side; uploading them under *Art Assets* in the Developer Portal makes them instant.
+- **Slow images:** external URLs take a moment to proxy on Discord's side; see [docs/ART_ASSETS.md](docs/ART_ASSETS.md) to host them directly in your Discord Developer Portal.
 
 ## Links
 
