@@ -10,6 +10,10 @@
 #include <map>
 #include <string>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "zones.h"
 
 namespace prp {
@@ -68,20 +72,28 @@ inline int tierOf(float heat) { return std::min(kTiers - 1, static_cast<int>(hea
 
 #define PRP_FACES "https://cdn.jsdelivr.net/gh/Clovis500c/gta6-rich-presence@main/assets/profile/"
 
+inline bool isValidHttpUrl(const std::string& url) {
+    return url.rfind("https://", 0) == 0 || url.rfind("http://", 0) == 0;
+}
+
 struct Button {
     std::string label;
     std::string url;
     bool valid() const {
-        return !label.empty() && (url.rfind("https://", 0) == 0 || url.rfind("http://", 0) == 0);
+        return !label.empty() && isValidHttpUrl(url);
     }
 };
 
 constexpr const char* kDefaultClientId = "1585810306649694210";
+constexpr const char* kDefaultDiscordUrl = "https://discord.gg/framezerodevelopment";
 
 struct Config {
     std::string clientId = kDefaultClientId;
+    std::string language = "auto";  // auto | en | pt-BR | es | fr | de | it | pl | ru
     std::string details = "{character} · {zone}";
     std::string state = "{profile} · {wanted}";
+    std::string detailsUrl = kDefaultDiscordUrl;
+    std::string stateUrl = kDefaultDiscordUrl;
     std::string wantedNone = "Not wanted";
     std::string wantedSome = "Wanted {stars}";
     std::string loading = "Loading…";
@@ -102,10 +114,12 @@ struct Config {
     std::string logoImage =
         "https://wsrv.nl/?url=www.rockstargames.com/VI/_next/static/media/"
         "poster_logo.0gjrky9to8luz.png&cx=315&cy=394&cw=1130&ch=1130&precrop&w=512&output=png";
-    std::string logoText = "discord.gg/framezerodevelopment";
+    std::string logoText = "Grand Theft Auto VI";
+    std::string logoUrl = kDefaultDiscordUrl;
+    std::string smallUrl = kDefaultDiscordUrl;
     std::string tierImages[kTiers] = {PRP_FACES "professional.png", PRP_FACES "hardened.png", PRP_FACES "violent.png",
                                       PRP_FACES "sadistic.png",     PRP_FACES "psycho.png",   PRP_FACES "irredeemable.png"};
-    Button button1{"Discord", "https://discord.gg/framezerodevelopment"};
+    Button button1{"Discord", kDefaultDiscordUrl};
     Button button2{"Site", "https://framezero.store"};
     bool readProfile = true;
     int profileValues[kTiers] = {4, 3, 2, 1, 7, 5};
@@ -166,6 +180,152 @@ inline std::map<std::string, std::string> parseIni(std::string text) {
     return out;
 }
 
+inline std::string toLowerAscii(std::string s) {
+    for (char& ch : s) {
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    }
+    return s;
+}
+
+inline std::string detectSystemLanguage() {
+#ifdef _WIN32
+    const LANGID id = GetUserDefaultUILanguage();
+    switch (PRIMARYLANGID(id)) {
+    case 0x16: return "pt-br";  // LANG_PORTUGUESE
+    case 0x0a: return "es";     // LANG_SPANISH
+    case 0x0c: return "fr";     // LANG_FRENCH
+    case 0x07: return "de";     // LANG_GERMAN
+    case 0x10: return "it";     // LANG_ITALIAN
+    case 0x15: return "pl";     // LANG_POLISH
+    case 0x19: return "ru";     // LANG_RUSSIAN
+    default: break;
+    }
+#endif
+    return "en";
+}
+
+inline std::string normalizeLanguage(std::string lang) {
+    lang = toLowerAscii(trim(lang));
+    if (lang.empty() || lang == "auto") return detectSystemLanguage();
+    if (lang == "pt" || lang == "pt_br" || lang == "pt-br" || lang == "pt-pt") return "pt-br";
+    if (lang.rfind("es", 0) == 0) return "es";
+    if (lang.rfind("fr", 0) == 0) return "fr";
+    if (lang.rfind("de", 0) == 0) return "de";
+    if (lang.rfind("it", 0) == 0) return "it";
+    if (lang.rfind("pl", 0) == 0) return "pl";
+    if (lang.rfind("ru", 0) == 0) return "ru";
+    return "en";
+}
+
+inline void applyLanguageDefaults(Config& c, const std::string& lang) {
+    if (lang == "pt-br") {
+        c.wantedNone = "Sem estrelas";
+        c.wantedSome = "Procurado {stars}";
+        c.loading = "Carregando…";
+        c.other = "Outro personagem";
+        c.offshore = "Litoral de Leonida";
+        c.estimated = "{profile} (estimado)";
+        c.statusIdle = "Explorando";
+        c.statusMoving = "Em movimento";
+        c.statusWater = "Na água";
+        c.statusCombat = "Em combate";
+        c.statusWanted = "Fugindo da polícia";
+        c.statusDead = "Eliminado";
+        const char* t[kTiers] = {"Profissional", "Endurecido", "Violento", "Sádico", "Psicopata", "Irrecuperável"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "es") {
+        c.wantedNone = "Sin estrellas";
+        c.wantedSome = "Buscado {stars}";
+        c.loading = "Cargando…";
+        c.other = "Otro personaje";
+        c.offshore = "Costa de Leonida";
+        c.estimated = "{profile} (estimado)";
+        c.statusIdle = "Explorando";
+        c.statusMoving = "En movimiento";
+        c.statusWater = "En el agua";
+        c.statusCombat = "En combate";
+        c.statusWanted = "Huyendo de la policía";
+        c.statusDead = "Eliminado";
+        const char* t[kTiers] = {"Profesional", "Endurecido", "Violento", "Sádico", "Psicópata", "Irrecuperable"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "fr") {
+        c.wantedNone = "Non recherché";
+        c.wantedSome = "Recherché {stars}";
+        c.loading = "Chargement…";
+        c.other = "Quelqu'un d'autre";
+        c.offshore = "Au large de Leonida";
+        c.estimated = "{profile} (estimé)";
+        c.statusIdle = "Exploration";
+        c.statusMoving = "En mouvement";
+        c.statusWater = "Dans l'eau";
+        c.statusCombat = "En combat";
+        c.statusWanted = "Fuit la police";
+        c.statusDead = "Éliminé";
+        const char* t[kTiers] = {"Professionnel", "Endurci", "Violent", "Sadique", "Psychopathe", "Irrécupérable"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "de") {
+        c.wantedNone = "Nicht gesucht";
+        c.wantedSome = "Gesucht {stars}";
+        c.loading = "Lädt…";
+        c.other = "Jemand anderes";
+        c.offshore = "Vor der Küste von Leonida";
+        c.estimated = "{profile} (geschätzt)";
+        c.statusIdle = "Erkundet";
+        c.statusMoving = "Unterwegs";
+        c.statusWater = "Im Wasser";
+        c.statusCombat = "Im Kampf";
+        c.statusWanted = "Auf der Flucht";
+        c.statusDead = "Erledigt";
+        const char* t[kTiers] = {"Profi", "Abgehärtet", "Gewalttätig", "Sadistisch", "Psychopath", "Unverbesserlich"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "it") {
+        c.wantedNone = "Non ricercato";
+        c.wantedSome = "Ricercato {stars}";
+        c.loading = "Caricamento…";
+        c.other = "Qualcun altro";
+        c.offshore = "Al largo di Leonida";
+        c.estimated = "{profile} (stimato)";
+        c.statusIdle = "Esplorando";
+        c.statusMoving = "In movimento";
+        c.statusWater = "In acqua";
+        c.statusCombat = "In combattimento";
+        c.statusWanted = "In fuga dalla polizia";
+        c.statusDead = "Eliminato";
+        const char* t[kTiers] = {"Professionista", "Indurito", "Violento", "Sadico", "Psicopatico", "Irrecuperabile"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "pl") {
+        c.wantedNone = "Nieposzukiwany";
+        c.wantedSome = "Poszukiwany {stars}";
+        c.loading = "Ładowanie…";
+        c.other = "Ktoś inny";
+        c.offshore = "U wybrzeży Leonidy";
+        c.estimated = "{profile} (szac.)";
+        c.statusIdle = "Eksploruje";
+        c.statusMoving = "W ruchu";
+        c.statusWater = "W wodzie";
+        c.statusCombat = "W walce";
+        c.statusWanted = "Ucieka przed policją";
+        c.statusDead = "Zmarł";
+        const char* t[kTiers] = {"Profesjonalista", "Zahartowany", "Brutalny", "Sadystyczny", "Psychopata", "Niepoprawny"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    } else if (lang == "ru") {
+        c.wantedNone = "Нет розыска";
+        c.wantedSome = "Розыск {stars}";
+        c.loading = "Загрузка…";
+        c.other = "Другой персонаж";
+        c.offshore = "У берегов Леониды";
+        c.estimated = "{profile} (оценка)";
+        c.statusIdle = "Исследует";
+        c.statusMoving = "В движении";
+        c.statusWater = "В воде";
+        c.statusCombat = "В бою";
+        c.statusWanted = "Уходит от полиции";
+        c.statusDead = "Потрачено";
+        const char* t[kTiers] = {"Профессионал", "Закалённый", "Жестокий", "Садист", "Психопат", "Неисправимый"};
+        for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
+    }
+}
+
 inline Config configFrom(const std::map<std::string, std::string>& ini) {
     Config c;
     auto str = [&](const std::string& key, std::string& v) {
@@ -186,10 +346,15 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
         }
     };
 
+    str("general.language", c.language);
+    applyLanguageDefaults(c, normalizeLanguage(c.language));
+
     str("discord.client_id", c.clientId);
     if (c.clientId.empty()) c.clientId = kDefaultClientId;
     str("text.details", c.details);
     str("text.state", c.state);
+    str("text.details_url", c.detailsUrl);
+    str("text.state_url", c.stateUrl);
     str("text.wanted_none", c.wantedNone);
     str("text.wanted_some", c.wantedSome);
     str("text.loading", c.loading);
@@ -208,6 +373,8 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
     str("text.status_dead", c.statusDead);
     str("images.logo", c.logoImage);
     str("images.logo_text", c.logoText);
+    str("images.logo_url", c.logoUrl);
+    str("images.small_url", c.smallUrl);
     str("buttons.label_1", c.button1.label);
     str("buttons.url_1", c.button1.url);
     str("buttons.label_2", c.button2.label);
@@ -238,6 +405,9 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
 inline std::string defaultIniContent(const std::string& clientId = "") {
     return "; piercer_richpresence_gtavi - Configuration (save as UTF-8 next to the .asi)\n"
            "; Any saved change reloads automatically in-game within 3 seconds.\n\n"
+           "[general]\n"
+           "; auto | en | pt-BR | es | fr | de | it | pl | ru\n"
+           "language = auto\n\n"
            "[discord]\n"
            "; Optional: leave empty to use the built-in default Application ID\n"
            "client_id = " + clientId + "\n\n"
@@ -245,6 +415,8 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "; Placeholders: {character}, {zone}, {wanted}, {stars}, {level}, {profile}, {speed}, {status}, {time}\n"
            "details = {character} · {zone}\n"
            "state = {profile} · {wanted}\n"
+           "details_url = https://discord.gg/framezerodevelopment\n"
+           "state_url = https://discord.gg/framezerodevelopment\n"
            "wanted_some = Wanted {stars}\n"
            "wanted_none = Not wanted\n"
            "max_stars = 5\n"
@@ -278,7 +450,9 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "value_5 = 5\n\n"
            "[images]\n"
            "logo = https://wsrv.nl/?url=www.rockstargames.com/VI/_next/static/media/poster_logo.0gjrky9to8luz.png&cx=315&cy=394&cw=1130&ch=1130&precrop&w=512&output=png\n"
-           "logo_text = discord.gg/framezerodevelopment\n"
+           "logo_text = Grand Theft Auto VI\n"
+           "logo_url = https://discord.gg/framezerodevelopment\n"
+           "small_url = https://discord.gg/framezerodevelopment\n"
            "profile_0 = https://cdn.jsdelivr.net/gh/Clovis500c/gta6-rich-presence@main/assets/profile/professional.png\n"
            "profile_1 = https://cdn.jsdelivr.net/gh/Clovis500c/gta6-rich-presence@main/assets/profile/hardened.png\n"
            "profile_2 = https://cdn.jsdelivr.net/gh/Clovis500c/gta6-rich-presence@main/assets/profile/violent.png\n"
@@ -465,17 +639,23 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
     const std::string state = g.loading ? "" : fill(c.state);
 
     std::string j = "{\"type\":0,\"details\":" + jsonString(details);
-    if (!trim(state).empty()) j += ",\"state\":" + jsonString(state);
+    if (!g.loading && isValidHttpUrl(c.detailsUrl)) j += ",\"details_url\":" + jsonString(c.detailsUrl);
+    if (!trim(state).empty()) {
+        j += ",\"state\":" + jsonString(state);
+        if (isValidHttpUrl(c.stateUrl)) j += ",\"state_url\":" + jsonString(c.stateUrl);
+    }
     if (c.showElapsed) j += ",\"timestamps\":{\"start\":" + std::to_string(startEpoch) + "}";
 
     std::string assets;
     if (!c.logoImage.empty()) {
         assets += "\"large_image\":" + jsonString(c.logoImage) + ",\"large_text\":" + jsonString(fit(c.logoText));
+        if (isValidHttpUrl(c.logoUrl)) assets += ",\"large_url\":" + jsonString(c.logoUrl);
     }
     if (!g.loading && c.showProfile && !c.tierImages[tier].empty()) {
         if (!assets.empty()) assets += ",";
         assets +=
             "\"small_image\":" + jsonString(c.tierImages[tier]) + ",\"small_text\":" + jsonString(fill(c.profileText));
+        if (isValidHttpUrl(c.smallUrl)) assets += ",\"small_url\":" + jsonString(c.smallUrl);
     }
     if (!assets.empty()) j += ",\"assets\":{" + assets + "}";
 
