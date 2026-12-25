@@ -2,136 +2,209 @@
 
 # Piercer Rich Presence (GTA VI)
 
-**Discord Rich Presence para Grand Theft Auto VI (Modo História no PC) com zona, estrelas de procurado, perfil criminal, velocidade, status e recarga automática de config.**
+**Plugin de Discord Rich Presence sem dependências externas + simulador standalone para Grand Theft Auto VI (modo história no PC).**
 
-VODKA · VIctory · Darner · larp · LarpCity · ViceHook · Windows x64
+`C++17` · `Windows x64` · `ViceHook SDK` · `Discord IPC` · `VODKA` · `VIctory` · `Darner` · `larp` · `LarpCity`
 
-[Read in English](README.md)
+[Read in English](README.md) · [Changelog](CHANGELOG.md) · [Licença](LICENSE.md)
 
 </div>
 
 ---
 
-## O que faz
+## Visão geral
 
-Mostra um card dinâmico e personalizável no seu perfil do Discord enquanto você joga o modo história do GTA VI pelo VODKA / ViceHook, sem dependências extras e com instalação em 1 clique.
+O `piercer_richpresence_gtavi` oferece **dois modos de operação** a partir de uma única base em C++17:
 
-| Área | O que entrega |
+1. **Plugin in-game (`piercer_richpresence_gtavi.asi`)** — integra-se via camada ViceHook, lê o estado do jogador a 1 Hz (com *latch* por frame para tiros e combate corpo a corpo não serem perdidos), consulta o perfil criminal real diretamente do jogo e publica atualizações pelo pipe IPC local do Discord.
+2. **Simulador standalone (`build/simulator.exe`)** — funciona sem precisar ter o jogo instalado, alternando de forma suave entre as 1.144 zonas de Leonida, níveis de procurado, velocidades, estados de combate e protagonistas.
+
+Ambos os modos compartilham o mesmo motor de configuração (`src/presence.h`), transporte IPC não-bloqueante (`src/discord_ipc.h`) e *hot-reload* automático do `.ini` a cada 3 segundos.
+
+---
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    Game["Runtime do GTA VI\n(VODKA / VIctory / Darner / larp)"] --> Hook["Bridge ViceHook\n(src/plugin.cpp)"]
+    Sim["Simulador Standalone\n(tools/simulator.cpp)"] --> Core
+    Hook --> Core["Núcleo de Lógica Pura\n(src/presence.h + src/zones.h)"]
+    Config["piercer_richpresence_gtavi.ini\n(UTF-8, hot-reload automático)"] --> Core
+    Core --> IPC["Cliente IPC Não-Bloqueante\n(src/discord_ipc.h)"]
+    IPC --> Pipe["\\\\.\\pipe\\discord-ipc-0..9"]
+    Pipe --> Discord["Discord Desktop Client"]
+```
+
+### Decisões de engenharia
+
+- **Zero dependências externas de runtime:** compilado estaticamente (`-static-libgcc -static-libstdc++`); o `.asi` importa apenas `KERNEL32.dll`, `msvcrt.dll` e `ViceHook.dll`.
+- **IPC não-bloqueante em thread única:** usa `PeekNamedPipe` antes de cada leitura — sem threads extras e sem travar o loop de scripts do jogo.
+- **Respeito ao rate limit do Discord:** limita envios de `SET_ACTIVITY` a `update_interval` (padrão `5s`, faixa `5–60s`), dentro do limite de 5 atualizações / 20s do Discord, e ignora payloads JSON duplicados.
+- **Hot-reload sem reiniciar:** verifica `ftLastWriteTime` do arquivo a cada `3s` e relê o `.ini` em UTF-8 (removendo BOM, aspas e espaços extras).
+- **Reconexão resiliente:** limpa erros antigos ao receber `READY`, responde `PING` (`op=3`) com `PONG` (`op=4`) e tenta reconectar a cada `15s` no jogo (`5s` no simulador).
+
+---
+
+## Natives do Jogo & Fontes de Dados
+
+| Finalidade | Native / Fonte | Amostragem |
+|---|---|---|
+| Proteção de tela de loading | `DLC::GET_IS_LOADING_SCREEN_ACTIVE` | Por frame |
+| Handle do ped do jogador | `PLAYER::PLAYER_PED_ID` | Por frame |
+| Latch de combate | `PED::IS_PED_SHOOTING`, `PED::IS_PED_IN_MELEE_COMBAT` | Por frame (OR-latch) |
+| Hash do protagonista | `PLAYER::VI_GET_PLAYER_CHARACTER_HASH` | 1 Hz |
+| Nível de procurado | `PLAYER::GET_PLAYER_WANTED_LEVEL` | 1 Hz |
+| Coordenadas no mapa | `ENTITY::GET_ENTITY_COORDS` | 1 Hz (mais próxima entre 1.144 zonas) |
+| Velocidade (`m/s` → `km/h`) | `ENTITY::GET_ENTITY_SPEED` | 1 Hz (limitada `0–200 m/s`) |
+| Estado de vida / água | `ENTITY::IS_ENTITY_DEAD`, `ENTITY::IS_ENTITY_IN_WATER` | 1 Hz |
+| Tier do perfil criminal | `PLAYER::_0x6FD083FFCF8D1155` | 1 Hz (tenta escopo do stat se retornar `6`) |
+
+> **Tabela do perfil criminal (`data.rpf`):** `4 = Professional`, `3 = Hardened`, `2 = Violent`, `1 = Sadistic`, `7 / 0 = Psycho`, `5 = Irredeemable`. O retorno `6` indica ausência de tier para a chave consultada; o plugin tenta o escopo do protagonista (`0xB3634B85` para Lucia, `0x25350E5C` para Jason) e cai automaticamente para `ProfileEstimate` caso indisponível.
+
+---
+
+## Início Rápido
+
+### Opção A — Menu em 1 clique (recomendado)
+
+Execute **`start.bat`** na raiz do repositório:
+
+| Opção | Ação |
 |---|---|
-| **Dados ao vivo** | Personagem (`Jason` / `Lucia`), zona mais próxima entre as 1.144 áreas de Leonida, estrelas de procurado, velocidade (`km/h`) e status dinâmico |
-| **Perfil criminal** | Lê o tier real do jogo (Profissional a Irrecuperável) pela native `0x6FD083FFCF8D1155`, com fallback automático para estimativa |
-| **Ícones da HUD e hover** | Logo oficial do GTA VI (ao passar o mouse mostra `discord.gg/framezerodevelopment`) e rosto do perfil criminal na imagem pequena |
-| **2 modos em 1 sistema** | Modo real dentro do jogo (`.asi` para VODKA/ViceHook) **e** Modo Simulado standalone (`start.bat` → opção `2`) para quem não tem o jogo |
-| **Hot-reload automático** | Salvou o `piercer_richpresence_gtavi.ini`, o jogo aplica sozinho em até 3 segundos, sem reiniciar |
-| **Config automática** | Gera um `.ini` padrão em UTF-8 automaticamente caso não exista ao lado do `.asi` |
-| **Pronto para usar** | `client_id` padrão embutido — funciona sem precisar criar app no Discord (quem quiser pode trocar no `.ini`) |
-| **Botões no Discord** | Botões padrão (`Discord` e `Site`), editáveis ou removíveis em `[buttons]` |
-| **Reconexão segura** | Pipe IPC local não-bloqueante, limpa erros antigos ao reconectar e tenta novamente a cada 15 segundos |
-| **Ferramentas em 1 clique** | Inclui `start.bat`, `install.bat`, `test_discord.bat` e `build.bat` |
-| **Idiomas** | Template padrão em Português (BR) e template em Inglês em `examples/` |
+| `[1]` | Executa `scripts/install.bat` — detecta automaticamente as pastas `mods` de **VODKA**, **VIctory**, **Darner**, **larp** e **LarpCity** (instala em um, em todos ou em caminho personalizado) |
+| `[2]` | Inicia o modo simulado (`build/simulator.exe`) — não precisa ter o jogo |
+| `[3]` | Envia um card de teste por 20s no Discord (`scripts/test_discord.bat`) |
+| `[4]` | Recompila os binários e roda os testes unitários (`scripts/build.bat`) |
 
-## Requisitos
+### Opção B — Instalação manual
 
-| Requisito | Observação |
-|---|---|
-| Grand Theft Auto VI (modo história PC) | Executado via launcher VODKA ou outra camada compatível com ViceHook |
-| ViceHook `0.12.0` ou superior | Já incluso nas instalações padrão do VODKA |
-| Aplicativo Discord Desktop | Aberto no mesmo nível de permissão do jogo |
-| Discord Application ID | Criado gratuitamente em [discord.com/developers/applications](https://discord.com/developers/applications) |
+1. Copie `build/piercer_richpresence_gtavi.asi` para a pasta `mods` do seu runner:
+   - VODKA: `<pasta-vodka>\mods\` ou `%LOCALAPPDATA%\VODKA\mods\`
+   - VIctory: `%LOCALAPPDATA%\victory\mods\`
+   - Darner: `%LOCALAPPDATA%\darner\mods\`
+   - larp / LarpCity: `%LOCALAPPDATA%\larp\mods\`, `%LOCALAPPDATA%\LarpCity\mods\` ou `%LARP_MODS_DIR%`
+2. Opcionalmente copie `config/piercer_richpresence_gtavi.pt-BR.ini` (ou `.en.ini`) ao lado do `.asi` como `piercer_richpresence_gtavi.ini`. Se omitido, o plugin cria um `.ini` padrão automaticamente.
+3. Abra o Discord e inicie o jogo.
 
-Não precisa de DLLs extras nem pacote VC++ (`KERNEL32.dll`, `msvcrt.dll` e `ViceHook.dll` apenas).
+---
 
-## Instalação
+## Referência de Configuração
 
-1. Crie uma aplicação em [discord.com/developers/applications](https://discord.com/developers/applications) com o nome `Grand Theft Auto VI` e copie o **Application ID**.
-2. Execute o **`install.bat`** (ou abra o **`start.bat`** e escolha a opção `1`):
-   - Detecta automaticamente as pastas `mods` do **VODKA**, **VIctory**, **Darner**, **larp** e **LarpCity** (ou permite escolher um caminho personalizado / instalar em todos de uma vez).
-   - Copia `piercer_richpresence_gtavi.asi` e `piercer_richpresence_gtavi.ini`.
-   - Opcionalmente exibe um card de teste por 15 segundos no seu Discord para validar o ID.
-3. Abra `piercer_richpresence_gtavi.ini` dentro da pasta `mods` e confirme o `client_id` em `[discord]`.
-4. Deixe o Discord aberto e inicie o GTA VI pelo VODKA.
-
-## Configuração
-
-Todas as opções ficam em `piercer_richpresence_gtavi.ini` (UTF-8) ao lado do `piercer_richpresence_gtavi.asi`. Ao salvar, o plugin recarrega sozinho dentro do jogo.
-
-Templates prontos:
-- `config/piercer_richpresence_gtavi.pt-BR.ini` (Português BR)
-- `config/piercer_richpresence_gtavi.en.ini` (Inglês)
+Salvo em **UTF-8** ao lado do `.asi` (ou ao lado de `simulator.exe`). Alterações entram em vigor em até `3s`.
 
 ### Variáveis (placeholders)
 
-| Variável | Descrição | Exemplo |
+| Variável | Saída | Exemplo |
 |---|---|---|
-| `{character}` | Personagem atual | `Lucia` / `Jason` |
-| `{zone}` | Área mais próxima em Leonida | `Little Cuba, Vice City` |
-| `{wanted}` | Texto de procurado | `Procurado ★★★☆☆` / `Sem estrelas` |
-| `{stars}` | Barra de estrelas | `★★★☆☆` |
-| `{level}` | Número de estrelas | `3` |
-| `{profile}` | Tier do perfil criminal | `Violento` |
-| `{speed}` | Velocidade atual em km/h | `92` |
-| `{status}` | Status dinâmico | `Explorando`, `Em combate`, `Fugindo da polícia`, `Na água`, `Eliminado`, `92 km/h` |
+| `{character}` | Nome do protagonista | `Lucia` / `Jason` |
+| `{zone}` | Área mais próxima + cidade/condado | `Little Cuba, Vice City` |
+| `{wanted}` | Texto de procurado formatado | `Procurado ★★★☆☆` / `Sem estrelas` |
+| `{stars}` | Barra de estrelas Unicode | `★★★☆☆` |
+| `{level}` | Número inteiro de estrelas | `3` |
+| `{profile}` | Nome do tier (ou template `estimated`) | `Violento` |
+| `{speed}` | Velocidade arredondada em `km/h` | `92` |
+| `{status}` | Estado de maior prioridade | `Eliminado`, `Em combate`, `Fugindo da polícia`, `Na água`, `92 km/h`, `Em movimento`, `Explorando` |
 
-### Seções principais
+Separadores soltos (`·`, `|`, `—`, `-`) são removidos automaticamente quando alguma seção é ocultada. Todos os textos são truncados respeitando **fronteiras UTF-8** para atender ao limite de 128 bytes do Discord.
 
-| Seção | Chaves |
+### Seções
+
+| Seção | Chaves e padrões |
 |---|---|
-| `[discord]` | `client_id` (aspas e espaços são removidos automaticamente) |
-| `[text]` | `details`, `state`, `wanted_some`, `wanted_none`, `max_stars`, `loading`, `jason`, `lucia`, `other`, `offshore`, `profile_hover`, `estimated`, `status_*` |
+| `[discord]` | `client_id` — opcional; deixe vazio para usar o Application ID padrão embutido (`1585810306649694210`), ou informe o seu |
+| `[text]` | `details`, `state`, `wanted_some`, `wanted_none`, `max_stars` (`1–10`), `loading`, `jason`, `lucia`, `other`, `offshore`, `profile_hover`, `estimated`, `status_*` |
 | `[criminal_profile]` | `tier_0..5`, `read` (`1` nativo / `0` estimado), `value_0..5` |
-| `[images]` | `logo`, `logo_text`, `profile_0..5` |
-| `[buttons]` | `label_1`, `url_1`, `label_2`, `url_2` (opcional, `http://` ou `https://`) |
-| `[show]` | `zone`, `wanted`, `profile`, `elapsed` (`1` mostra / `0` oculta) |
-| `[options]` | `update_interval` (5–60s), `clear_on_loading` (`0`/`1`), `notify_on_connect` (`0`/`1`) |
-| `[simulator]` | `interval_min` (5–600s), `interval_max` (5–600s), `random_order` (`1`/`0`) |
+| `[images]` | `logo`, `logo_text` (padrão `discord.gg/framezerodevelopment`), `profile_0..5` |
+| `[buttons]` | `label_1` (`Discord`), `url_1` (`https://discord.gg/framezerodevelopment`), `label_2` (`Site`), `url_2` (`https://framezero.store`) — deixe o label vazio para ocultar; aceita apenas `http://` ou `https://` |
+| `[show]` | `zone`, `wanted`, `profile`, `elapsed` (`1` / `0`) |
+| `[options]` | `update_interval` (`5–60`), `clear_on_loading` (`0` / `1`), `notify_on_connect` (`0` / `1`) |
+| `[simulator]` | `interval_min` (`5–600`), `interval_max` (`5–600`), `random_order` (`1` / `0`) |
 
-## Scripts e ferramentas
+> **Nota da UI do Discord:** botões clicáveis de Rich Presence não aparecem como clicáveis no seu **próprio** perfil — outras pessoas que abrirem seu perfil veem e conseguem clicar normalmente.
 
-| Arquivo | O que faz |
-|---|---|
-| `start.bat` | **Menu principal em 1 clique**: escolha entre instalar no jogo real (`1`), modo simulado sem o jogo (`2`), teste rápido (`3`) ou recompilar (`4`) |
-| `install.bat` | Detecta as pastas `mods` de VODKA / VIctory / Darner / larp / LarpCity (ou caminho personalizado), instala `.asi` + `.ini` e testa no Discord |
-| `test_discord.bat` | Envia um card de exemplo ao Discord por 20 segundos sem abrir o jogo |
-| `build.bat` | Recompila `piercer_richpresence_gtavi.asi`, `presence_test.exe`, `rpc_test.exe` e `simulator.exe` com `g++` e roda os testes unitários |
+---
 
-## Estrutura do projeto
+## Build & Testes
+
+### MinGW-w64 (`g++` — zero DLLs extras)
+
+```bat
+scripts\build.bat
+```
+
+Saídas em `build/`:
+- `piercer_richpresence_gtavi.asi` — plugin ViceHook (`x64`)
+- `simulator.exe` — simulador standalone
+- `rpc_test.exe` — CLI de preview rápido (`rpc_test.exe [ini_path] [segundos] [tier]`)
+- `presence_test.exe` — suíte de testes unitários cobrindo parse de `.ini`, BOM/aspas, padrões, mapeamento de tiers, limpeza de separadores UTF-8, status por velocidade, validação de botões e `clear_on_loading`
+
+### CMake (Visual Studio / Ninja)
+
+```bat
+cmake -S . -B build-cmake -A x64
+cmake --build build-cmake --config Release
+build-cmake\Release\presence_test.exe
+```
+
+---
+
+## Estrutura do Projeto
 
 ```text
 piercer_richpresence_gtavi/
-├── build/                              # .asi compilado e ferramentas de teste (gitignored)
-├── config/                             # Templates .ini em EN e PT-BR
-├── scripts/                            # build.bat, install.bat, test_discord.bat
-├── SDK/                                # ViceHook SDK
+├── build/                              # Binários compilados (gitignored)
+├── config/
+│   ├── piercer_richpresence_gtavi.en.ini
+│   └── piercer_richpresence_gtavi.pt-BR.ini
+├── scripts/
+│   ├── build.bat                       # Build MinGW + execução de testes
+│   ├── install.bat                     # Instalador multi-runner
+│   └── test_discord.bat                # Preview de 20s no Discord
+├── SDK/                                # Headers, import lib e licenças do ViceHook
 ├── src/
-│   ├── discord_ipc.h                   # Cliente IPC não-bloqueante do Discord
-│   ├── plugin.cpp                      # Loop ViceHook e hot-reload automático
-│   ├── presence.h                      # Config, variáveis, botões e JSON
+│   ├── discord_ipc.h                   # Cliente IPC não-bloqueante (named pipe)
+│   ├── plugin.cpp                      # Entry point ViceHook e loop 1 Hz
+│   ├── presence.h                      # Lógica pura de config, templates, JSON e estimativa
 │   └── zones.h                         # 1.144 zonas do mapa de Leonida
 ├── tests/
-│   └── presence_test.cpp               # Testes unitários (sem jogo/Discord)
+│   └── presence_test.cpp               # Testes unitários standalone
 ├── tools/
-│   ├── rpc_test.cpp                    # Testador standalone do card no Discord
-│   └── simulator.cpp                   # Simulador standalone (sem jogo)
+│   ├── rpc_test.cpp                    # Utilitário CLI de preview
+│   └── simulator.cpp                   # Simulador standalone suave
 ├── .gitignore
 ├── CHANGELOG.md
 ├── CMakeLists.txt
-├── LICENSE
-├── LICENSE.md
-├── README.md
-├── README.pt-BR.md
-└── start.bat                           # Ponto de entrada único em 1 clique
+├── LICENSE                             # Texto completo da GNU GPL v3.0
+├── LICENSE.md                          # Créditos e avisos de terceiros
+├── README.md                           # Documentação em inglês
+├── README.pt-BR.md                     # Documentação em português (BR)
+└── start.bat                           # Menu unificado em 1 clique
 ```
 
-## Problemas comuns
+---
 
-| Problema | Solução |
+## Diagnóstico / Troubleshooting
+
+| Sintoma | Causa / Solução |
 |---|---|
-| Card não aparece no Discord | Confira **Configurações do Usuário → Privacidade de Atividade → Compartilhar suas atividades detectadas com outras pessoas** |
-| `Discord is not running` | Abra o Discord Desktop. Garanta que o Discord e o jogo rodam no mesmo nível de permissão (não abra um como Administrador e o outro não) |
-| `client_id` inválido | Copie novamente o **Application ID** no Discord Developer Portal e cole em `[discord]` |
-| Não achei o `ViceHook.log` | Nas builds atuais do VODKA/VISE, o log fica em `vise.log` (procure por `piercer_richpresence_gtavi` ou `ViceHook`) |
-| Dois cards ou conflito | Deixe apenas um plugin de Rich Presence ativo na pasta `mods` |
-| Imagens não aparecem | O Discord pode levar alguns segundos para carregar URLs externas; se algum link mudar, edite `[images]` |
+| Card não aparece no Discord | Ative **Configurações do Usuário → Privacidade de Atividade → Compartilhar suas atividades detectadas com outras pessoas**. Confira se Discord e jogo estão no mesmo nível de permissão (Admin vs padrão). |
+| `Discord is not running` | Abra o Discord Desktop (a versão de navegador não expõe `\\.\pipe\discord-ipc-*`). |
+| Botões não aparecem | O Discord oculta botões de Rich Presence no seu próprio perfil; teste olhando de outra conta ou peça para um amigo conferir. |
+| `ViceHook.log` não existe | Builds mais recentes de VODKA/VISE registram em `vise.log` — filtre por `piercer_richpresence_gtavi` ou `ViceHook`. |
+| Card duplicado / piscando | Garanta que exista apenas um `.asi` de Rich Presence ativo na pasta `mods`. |
+| Perfil sempre `(estimated)` | Comportamento esperado ao usar modelo que não seja Jason/Lucia, `read = 0`, ou quando a native `0x6FD083FFCF8D1155` retornar `6`. |
+| Imagens demoram a aparecer | O Discord faz proxy de URLs externas na primeira busca. Subir os assets em **Rich Presence → Art Assets** no Discord Developer Portal torna o carregamento instantâneo. |
+
+---
+
+## Segurança & Privacidade
+
+- Apenas o **Application ID** público (`client_id`) é usado — **nunca** inclua `Client Secret` ou `Bot Token`.
+- O plugin não abre conexões de rede; toda comunicação ocorre localmente em `\\.\pipe\discord-ipc-0..9`.
+- O `.gitignore` mantém `build/` e o `piercer_richpresence_gtavi.ini` local fora do repositório.
+
+---
 
 ## Suporte
 
@@ -139,4 +212,4 @@ Discord: **[discord.gg/framezerodevelopment](https://discord.gg/framezerodevelop
 
 ## Licença
 
-Veja [LICENSE.md](LICENSE.md) e [LICENSE](LICENSE). Baseado em [`GTA6RichPresence`](https://github.com/Clovis500c/gta6-rich-presence) de Clovis500c (GPL v3+) e no ViceHook SDK (MIT).
+Distribuído sob a **GNU General Public License v3.0 ou posterior**. Veja [LICENSE.md](LICENSE.md) e [LICENSE](LICENSE) para atribuições completas e avisos de terceiros.
