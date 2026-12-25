@@ -276,7 +276,7 @@ bool createTrayIcon() {
     g_nid.uID = kTrayId;
     g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     g_nid.uCallbackMessage = kTrayMsg;
-    g_nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    g_nid.hIcon = LoadIconA(nullptr, IDI_APPLICATION);
     wcsncpy(g_nid.szTip, L"GTA VI Rich Presence (Active)", 127);
     return Shell_NotifyIconW(NIM_ADD, &g_nid) != FALSE;
 }
