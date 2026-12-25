@@ -175,7 +175,7 @@ static void scriptMain() {
                 announced = true;
                 logMsg("connected to Discord");
                 if (cfg.notifyOnConnect)
-                    showNotification("Framezero RPC connected · discord.gg/framezerodevelopment");
+                    showNotification("PIERCER RPC connected · discord.gg/framezerodevelopment");
             }
             const ULONGLONG minGap = static_cast<ULONGLONG>(cfg.updateIntervalSec) * 1000ull;
             if (activity != sent && (sent.empty() || now - lastSend >= minGap) && g_ipc->setActivity(activity)) {
