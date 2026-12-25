@@ -14,6 +14,8 @@
 #include <windows.h>
 #endif
 
+#include "runtime_detect.h"
+#include "vehicles.h"
 #include "zones.h"
 
 namespace prp {
@@ -28,6 +30,9 @@ struct Snapshot {
     bool inWater = false;
     bool shooting = false;
     bool melee = false;
+    bool inVehicle = false;
+    bool missionActive = false;
+    bool isMultiplayer = false;
     uint32_t character = 0;
     int wanted = 0;
     int hour = -1;
@@ -36,6 +41,9 @@ struct Snapshot {
     float x = 0, y = 0;
     float heat = 0;
     int profile = -1;  // native tier when available, or -1 to fall back to the estimate
+    std::string vehicle;
+    std::string missionTitle;
+    std::string mode;  // e.g. "VI:MP", "FasterMP", "VODKA", "SixM", "LeonidaMP", "Spofy", "VISE", or "" (Story)
 };
 
 // Fallback estimate used when the game profile cannot be read (read = 0 or non-lead model).
@@ -110,6 +118,11 @@ struct Config {
     std::string statusCombat = "In combat";
     std::string statusWanted = "Evading police";
     std::string statusDead = "Wasted";
+    std::string driving = "{vehicle}";
+    std::string drivingUnknown = "Driving";
+    std::string missionPrefix = "Mission: {mission}";
+    std::string missionGeneric = "On a mission";
+    std::string modeStory = "Story Mode";
     std::string tiers[kTiers] = {"Professional", "Hardened", "Violent", "Sadistic", "Psycho", "Irredeemable"};
     std::string logoImage =
         "https://wsrv.nl/?url=www.rockstargames.com/VI/_next/static/media/"
@@ -130,6 +143,9 @@ struct Config {
     bool showProfile = true;
     bool showElapsed = true;
     bool showTime = true;
+    bool showVehicle = true;
+    bool showMission = true;
+    bool showMode = true;
     bool clearOnLoading = false;
     bool notifyOnConnect = true;
     int simIntervalMinSec = 15;
@@ -231,6 +247,11 @@ inline void applyLanguageDefaults(Config& c, const std::string& lang) {
         c.statusCombat = "Em combate";
         c.statusWanted = "Fugindo da polícia";
         c.statusDead = "Eliminado";
+        c.driving = "Dirigindo {vehicle}";
+        c.drivingUnknown = "Dirigindo";
+        c.missionPrefix = "Missão: {mission}";
+        c.missionGeneric = "Em missão";
+        c.modeStory = "Modo História";
         const char* t[kTiers] = {"Profissional", "Endurecido", "Violento", "Sádico", "Psicopata", "Irrecuperável"};
         for (int i = 0; i < kTiers; i++) c.tiers[i] = t[i];
     } else if (lang == "es") {
@@ -371,6 +392,11 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
     str("text.status_combat", c.statusCombat);
     str("text.status_wanted", c.statusWanted);
     str("text.status_dead", c.statusDead);
+    str("text.driving", c.driving);
+    str("text.driving_unknown", c.drivingUnknown);
+    str("text.mission_prefix", c.missionPrefix);
+    str("text.mission_generic", c.missionGeneric);
+    str("text.mode_story", c.modeStory);
     str("images.logo", c.logoImage);
     str("images.logo_text", c.logoText);
     str("images.logo_url", c.logoUrl);
@@ -391,6 +417,9 @@ inline Config configFrom(const std::map<std::string, std::string>& ini) {
     flag("show.profile", c.showProfile);
     flag("show.elapsed", c.showElapsed);
     flag("show.time", c.showTime);
+    flag("show.vehicle", c.showVehicle);
+    flag("show.mission", c.showMission);
+    flag("show.mode", c.showMode);
     flag("options.clear_on_loading", c.clearOnLoading);
     flag("options.notify_on_connect", c.notifyOnConnect);
     integer("text.max_stars", c.maxStars, 1, 10);
@@ -412,7 +441,7 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "; Optional: leave empty to use the built-in default Application ID\n"
            "client_id = " + clientId + "\n\n"
            "[text]\n"
-           "; Placeholders: {character}, {zone}, {wanted}, {stars}, {level}, {profile}, {speed}, {status}, {time}\n"
+           "; Placeholders: {character}, {zone}, {region}, {wanted}, {stars}, {level}, {profile}, {speed}, {status}, {time}, {vehicle}, {mission}, {mode}\n"
            "details = {character} · {zone}\n"
            "state = {profile} · {wanted}\n"
            "details_url = https://discord.gg/framezerodevelopment\n"
@@ -433,7 +462,12 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "status_water = In water\n"
            "status_combat = In combat\n"
            "status_wanted = Evading police\n"
-           "status_dead = Wasted\n\n"
+           "status_dead = Wasted\n"
+           "driving = {vehicle}\n"
+           "driving_unknown = Driving\n"
+           "mission_prefix = Mission: {mission}\n"
+           "mission_generic = On a mission\n"
+           "mode_story = Story Mode\n\n"
            "[criminal_profile]\n"
            "tier_0 = Professional\n"
            "tier_1 = Hardened\n"
@@ -470,7 +504,10 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
            "wanted = 1\n"
            "profile = 1\n"
            "elapsed = 1\n"
-           "time = 1\n\n"
+           "time = 1\n"
+           "vehicle = 1\n"
+           "mission = 1\n"
+           "mode = 1\n\n"
            "[options]\n"
            "; Minimum update interval sent to Discord (5 to 60 seconds)\n"
            "update_interval = 5\n"
@@ -488,6 +525,21 @@ inline std::string defaultIniContent(const std::string& clientId = "") {
 inline int namedUp(int i) {
     while (i >= 0 && !kZones[i].named) i = kZones[i].parent;
     return i;
+}
+
+inline std::string regionName(float x, float y, const std::string& offshore) {
+    int best = -1;
+    float bestD = 0;
+    for (int i = 0; i < static_cast<int>(std::size(kZones)); i++) {
+        if (kZones[i].kind < 3) continue;
+        float dx = kZones[i].x - x, dy = kZones[i].y - y, d = dx * dx + dy * dy;
+        if (best < 0 || d < bestD) best = i, bestD = d;
+    }
+    if (best < 0 || std::sqrt(bestD) > 2500.f) return offshore;
+    int cur = namedUp(best);
+    while (cur >= 0 && kZones[cur].kind > 1) cur = namedUp(kZones[cur].parent);
+    if (cur < 0 || kZones[cur].kind < 1) return offshore;
+    return kZones[cur].name;
 }
 
 inline std::string zoneName(float x, float y, const std::string& offshore) {
@@ -606,6 +658,7 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
     const bool real = g.profile >= 0 && g.profile < kTiers;
     const int tier = real ? g.profile : tierOf(g.heat);
     const std::string zone = c.showZone ? zoneName(g.x, g.y, c.offshore) : "";
+    const std::string region = c.showZone ? regionName(g.x, g.y, c.offshore) : "";
     const std::string profile =
         !c.showProfile ? "" : real ? c.tiers[tier] : replaceAll(c.estimated, "{profile}", c.tiers[tier]);
     std::string wanted;
@@ -615,6 +668,15 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
                                   std::to_string(g.wanted))
                      : c.wantedNone;
     }
+    std::string vehicleStr;
+    if (c.showVehicle && g.inVehicle) {
+        vehicleStr = g.vehicle.empty() ? c.drivingUnknown : replaceAll(c.driving, "{vehicle}", g.vehicle);
+    }
+    std::string missionStr;
+    if (c.showMission && g.missionActive) {
+        missionStr = g.missionTitle.empty() ? c.missionGeneric : replaceAll(c.missionPrefix, "{mission}", g.missionTitle);
+    }
+    const std::string modeStr = !c.showMode ? "" : (!g.mode.empty() ? g.mode : c.modeStory);
     const std::string speed = std::to_string(static_cast<int>(std::round(std::max(0.f, g.speedKmh))));
     const std::string status = statusText(g, c);
     std::string clockStr;
@@ -627,11 +689,15 @@ inline std::string activityJson(const Snapshot& g, const Config& c, long long st
     auto fill = [&](std::string t) {
         t = replaceAll(t, "{character}", character);
         t = replaceAll(t, "{zone}", zone);
+        t = replaceAll(t, "{region}", region);
         t = replaceAll(t, "{wanted}", wanted);
         t = replaceAll(t, "{profile}", profile);
         t = replaceAll(t, "{speed}", speed);
         t = replaceAll(t, "{status}", status);
         t = replaceAll(t, "{time}", clockStr);
+        t = replaceAll(t, "{vehicle}", vehicleStr);
+        t = replaceAll(t, "{mission}", missionStr);
+        t = replaceAll(t, "{mode}", modeStr);
         return fit(cleanSeparators(t));
     };
 
