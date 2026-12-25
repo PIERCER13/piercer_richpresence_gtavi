@@ -67,10 +67,11 @@ Campos desativados limpam separadores sobrando (`·`, `|`, `—`, `-`) sozinhos 
 
 | Seção | Detalhes |
 |---|---|
+| `[general]` | `language = auto` (`en`, `pt-BR`, `es`, `fr`, `de`, `it`, `pl`, `ru`) — detecta o idioma do Windows automaticamente; chaves em `[text]` têm prioridade |
 | `[discord]` | Deixe `client_id` vazio para usar o padrão embutido (`1585810306649694210`), ou coloque o seu |
-| `[text]` | Linhas do card, nomes, loading, estrelas e textos de `{status}` |
+| `[text]` | Linhas do card, `details_url`/`state_url` (links clicáveis), nomes, loading, estrelas e textos de `{status}` |
 | `[criminal_profile]` | Nomes dos tiers (`0..5`), leitura nativa (`read = 1`), mapa de valores do jogo |
-| `[images]` | Logo grande, hover (padrão `discord.gg/framezerodevelopment`) e ícones (`0..5`) |
+| `[images]` | Logo grande, hover (`Grand Theft Auto VI`), `logo_url`/`small_url` (links clicáveis pro Discord) e ícones (`0..5`) |
 | `[buttons]` | Padrão `Discord` (`https://discord.gg/framezerodevelopment`) e `Site` (`https://framezero.store`). Deixe o label vazio para esconder |
 | `[show]` | Liga/desliga `zone`, `wanted`, `profile`, `elapsed` |
 | `[options]` | `update_interval` (5–60s), `clear_on_loading`, `notify_on_connect` |
