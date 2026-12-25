@@ -67,10 +67,11 @@ Empty/disabled fields clean up dangling separators (`·`, `|`, `—`, `-`) autom
 
 | Section | Notes |
 |---|---|
+| `[general]` | `language = auto` (`en`, `pt-BR`, `es`, `fr`, `de`, `it`, `pl`, `ru`) — auto-detects Windows language and applies defaults; explicit `[text]` keys still override |
 | `[discord]` | Leave `client_id` empty to use the built-in default (`1585810306649694210`), or put your own |
-| `[text]` | Card lines, character names, loading text, wanted format, `{status}` strings |
+| `[text]` | Card lines, `details_url`/`state_url` (click links), character names, loading text, wanted format, `{status}` strings |
 | `[criminal_profile]` | Tier names (`0..5`), native read toggle (`read = 1`), game value map |
-| `[images]` | Large logo, hover text (default `discord.gg/framezerodevelopment`), profile icons (`0..5`) |
+| `[images]` | Large logo, hover text (`Grand Theft Auto VI`), `logo_url`/`small_url` (click links to Discord), profile icons (`0..5`) |
 | `[buttons]` | Defaults to `Discord` (`https://discord.gg/framezerodevelopment`) and `Site` (`https://framezero.store`). Leave label empty to hide |
 | `[show]` | Toggle `zone`, `wanted`, `profile`, `elapsed` |
 | `[options]` | `update_interval` (5–60s), `clear_on_loading`, `notify_on_connect` |
